@@ -58,8 +58,7 @@ Mark the current project as completed and generate a takeaway document. Nothing 
      - Read the existing `MEMORY.md` in that directory (create if it doesn't exist)
      - Add a link to the new memory file in `MEMORY.md`
 
-8. **Update the knowledge index**: Add an entry to `~/.claude/session-manager/knowledge-index.json` (create the file if it doesn't exist as an empty JSON array `[]`):
-   The knowledge index file wraps entries in an object with a schema version:
+8. **Update the knowledge index**: Add an entry to `~/.claude/session-manager/knowledge-index.json`. The knowledge index file wraps entries in an object with a schema version — if the file doesn't exist, create it with this structure and an empty `entries` array:
    ```json
    {
      "schemaVersion": 1,

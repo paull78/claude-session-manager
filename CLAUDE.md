@@ -18,7 +18,7 @@ Claude Code plugin that tracks and resumes parallel development sessions across 
 
 ### Hook-Based Lifecycle
 
-Three hooks registered in `plugin/.claude-plugin/hooks.json`:
+Three hooks registered in `plugin/hooks/hooks.json`:
 
 1. **SessionStart** (`plugin/hooks/session-start`) — Sync bash hook (~50ms budget). Generates session ID, records repo/branch, detects prior work, injects resume context. Uses shared utilities from `plugin/hooks/lib.sh`.
 2. **Stop** (`plugin/scripts/stop-hook.js`) — Async Node.js hook after each Claude response. Extracts summary, plan refs, and task creation from JSONL transcript. Detects mid-session branch switches (closes old session, creates new one).
@@ -28,8 +28,8 @@ Three hooks registered in `plugin/.claude-plugin/hooks.json`:
 
 ```
 plugin/
-├── .claude-plugin/     # Plugin metadata (plugin.json, hooks.json)
-├── hooks/              # Bash hooks + shared lib.sh
+├── .claude-plugin/     # Plugin metadata (plugin.json)
+├── hooks/              # Bash hooks + shared lib.sh + hooks.json
 ├── scripts/            # Node.js extraction logic + shared utils.js
 ├── commands/           # User-facing slash commands (8 .md files)
 ├── agents/             # Remote agents: briefing-writer, takeaway-writer
