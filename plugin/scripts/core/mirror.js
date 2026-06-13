@@ -41,4 +41,42 @@ function snapshotPrd(centralPrd, content) {
   return { version, file, changed: true };
 }
 
-module.exports = { centralPrdDir, latestPrdVersion, snapshotPrd };
+function mirror({ repoRoot, prdSlug, centralRoot, repoSlug, branch }) {
+  const workDir = prdDir(repoRoot, prdSlug);
+  const centralPrd = centralPrdDir(centralRoot, repoSlug, prdSlug);
+
+  // 1. PRD versioned snapshot (only if prd.md exists).
+  let prdResult = null;
+  const prdPath = path.join(workDir, 'prd.md');
+  if (fs.existsSync(prdPath)) {
+    prdResult = snapshotPrd(centralPrd, fs.readFileSync(prdPath, 'utf8'));
+  }
+
+  // 2. Per-branch snapshot. Clear stale task files first so removals propagate.
+  const branchDir = path.join(centralPrd, 'branches', branch);
+  fs.mkdirSync(branchDir, { recursive: true });
+  for (const stale of listTaskFiles(branchDir)) {
+    fs.rmSync(path.join(branchDir, stale));
+  }
+
+  const taskFiles = listTaskFiles(workDir);
+  for (const name of taskFiles) {
+    writeFileAtomic(path.join(branchDir, name), fs.readFileSync(path.join(workDir, name), 'utf8'));
+  }
+  for (const name of ['checkpoint.md', 'session-log.md']) {
+    const src = path.join(workDir, name);
+    if (fs.existsSync(src)) {
+      writeFileAtomic(path.join(branchDir, name), fs.readFileSync(src, 'utf8'));
+    }
+  }
+
+  return {
+    prdVersion: prdResult ? prdResult.version : null,
+    prdChanged: prdResult ? prdResult.changed : false,
+    taskFiles,
+    branch,
+    centralPrd,
+  };
+}
+
+module.exports = { centralPrdDir, latestPrdVersion, snapshotPrd, mirror };
