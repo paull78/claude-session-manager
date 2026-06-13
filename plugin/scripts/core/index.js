@@ -8,4 +8,8 @@ module.exports = {
   ...require('./resume'),
   ...require('./atomic'),
   ...require('./frontmatter'),
+  ...require('./slug'),
+  ...require('./workingcopy'),
+  ...require('./gitignore'),
+  ...require('./mirror'),
 };

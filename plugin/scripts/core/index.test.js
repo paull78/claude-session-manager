@@ -7,7 +7,9 @@ test('index re-exports the public core functions', () => {
   for (const name of ['parseTaskFile', 'setTaskInContent', 'parseTasksDir',
     'composeCheckpoint', 'parseCheckpoint', 'writeCheckpoint',
     'computeValidity', 'readResumeContext', 'writeFileAtomic',
-    'nextSessionNumber', 'appendSessionEntry']) {
+    'nextSessionNumber', 'appendSessionEntry',
+    'slugify', 'prdDir', 'ensurePrdDir', 'listTaskFiles',
+    'ensureIgnored', 'centralPrdDir', 'snapshotPrd', 'mirror']) {
     assert.equal(typeof core[name], 'function', `${name} should be exported`);
   }
 });
