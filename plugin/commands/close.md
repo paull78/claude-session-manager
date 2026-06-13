@@ -4,16 +4,35 @@ description: Complete a tracked PRD — generate a takeaway (patterns, lessons, 
 
 # Close a PRD
 
-## Identify
+## Setup
 
 ```bash
 SM="${CLAUDE_PLUGIN_ROOT}/scripts/sm.js"
 ROOT="$(git rev-parse --show-toplevel)"
 BRANCH="$(git -C "$ROOT" rev-parse --abbrev-ref HEAD)"
+REMOTE="$(git -C "$ROOT" remote get-url origin 2>/dev/null || true)"
+```
+
+Derive the **repo slug** (stable across parallel copies):
+- If `$REMOTE` is non-empty, take its last path segment without `.git` as the repo name.
+- Otherwise use the basename of `$ROOT`.
+- `REPO_SLUG="$(node "$SM" slugify "<repo-name>")"`.
+
+## Find the active PRD
+
+```bash
 node "$SM" list-prds --repo-root "$ROOT"
 ```
 
-Pick the PRD (argument, the only one, or ask). Derive `REPO_SLUG` as in the `track` command. Set `PRD_DIR="$ROOT/.session-manager/$PRD_SLUG"`. Confirm with the user that they want to close it.
+Pick the PRD: the one named in the argument, the only one, or ask if several. Then set:
+
+```bash
+# Set PRD_SLUG to the slug you chose from the list-prds JSON array above:
+PRD_SLUG="<chosen slug>"
+PRD_DIR="$ROOT/.session-manager/$PRD_SLUG"
+```
+
+Confirm with the user that they want to close it.
 
 ## Gather context
 
@@ -21,7 +40,7 @@ Read `$PRD_DIR/prd.md`, the task files, `$PRD_DIR/checkpoint.md`, and `$PRD_DIR/
 
 ## Generate the takeaway
 
-Write `$PRD_DIR/takeaway.md` with: **Summary** (what was built; session/commit counts), **Patterns & Conventions**, **Lessons Learned**, **Reusable Snippets**. Under 500 words. This file may reference specific files/code.
+Using the **Write** tool, create `$PRD_DIR/takeaway.md` with: **Summary** (what was built; session/commit counts), **Patterns & Conventions**, **Lessons Learned**, **Reusable Snippets**. Under 500 words. This file may reference specific files/code.
 
 ## Distribute learnings (per section, with approval)
 

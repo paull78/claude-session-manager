@@ -25,6 +25,7 @@ Derive the **repo slug** (stable across parallel copies):
 **If the argument is a path to an existing `.md` file** — adopt it:
 1. Check it has the standard PRD sections (the section set used by the `authoring-a-prd` skill's template). If it doesn't, offer to reshape it into that format.
 2. `PRD_SLUG="$(node "$SM" slugify "<prd title>")"`, then:
+   If `$ROOT/.session-manager/$PRD_SLUG/prd.md` already exists, stop and ask the user before overwriting it (a PRD with this slug is already tracked).
    ```bash
    mkdir -p "$ROOT/.session-manager/$PRD_SLUG"
    node "$SM" ensure-gitignore --repo-root "$ROOT"

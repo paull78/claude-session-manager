@@ -27,6 +27,8 @@ function listTaskFiles(dir) {
   return names.filter((n) => TASK_FILE_RE.test(n)).sort();
 }
 
+// Returns ALL tracked PRDs including completed ones (those with a .status of `completed`).
+// Status-aware filtering is handled by the caller after reading meta.json in a later step.
 function listPrds(repoRoot) {
   const base = path.join(repoRoot, WORKING_DIR);
   let entries;

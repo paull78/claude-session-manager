@@ -10,9 +10,13 @@ description: Checkpoint progress on the active PRD — update task checkboxes, c
 SM="${CLAUDE_PLUGIN_ROOT}/scripts/sm.js"
 ROOT="$(git rev-parse --show-toplevel)"
 BRANCH="$(git -C "$ROOT" rev-parse --abbrev-ref HEAD)"
+REMOTE="$(git -C "$ROOT" remote get-url origin 2>/dev/null || true)"
 ```
 
-Derive `REPO_SLUG` exactly as in the `track` command (git remote repo name, or `$ROOT` basename, slugified).
+Derive the **repo slug** (stable across parallel copies):
+- If `$REMOTE` is non-empty, take its last path segment without `.git` as the repo name.
+- Otherwise use the basename of `$ROOT`.
+- `REPO_SLUG="$(node "$SM" slugify "<repo-name>")"`.
 
 ## Find the active PRD
 
@@ -24,7 +28,13 @@ node "$SM" list-prds --repo-root "$ROOT"
 - One PRD → use it.
 - Several → use the one named in the command argument, or ask which.
 
-Set `PRD_SLUG` accordingly and `PRD_DIR="$ROOT/.session-manager/$PRD_SLUG"`.
+Set the variables for the chosen PRD:
+
+```bash
+# Set PRD_SLUG to the slug you chose from the list-prds JSON array above:
+PRD_SLUG="<chosen slug>"
+PRD_DIR="$ROOT/.session-manager/$PRD_SLUG"
+```
 
 ## Update task progress
 
@@ -34,7 +44,7 @@ Review what was genuinely completed this session. Inspect the current items:
 node "$SM" parse-tasks "$PRD_DIR"
 ```
 
-For each completed item, mark its checkbox (the `--index` is the 0-based position among the counted boxes IN THAT FILE):
+For each completed item, mark its checkbox (the `--index` is the 0-based position among the counted boxes IN THAT FILE). Use the per-file item lists under `files[]` in the `parse-tasks` output to identify which file and which 0-based index within that file each completed item maps to. Do NOT use the top-level `done`/`total` to derive indices.
 
 ```bash
 node "$SM" set-task --file "$PRD_DIR/<task-file>" --index <N> --done true

@@ -10,10 +10,21 @@ description: Resume work on a tracked PRD — rebuild context from the latest ch
 SM="${CLAUDE_PLUGIN_ROOT}/scripts/sm.js"
 ROOT="$(git rev-parse --show-toplevel)"
 BRANCH="$(git -C "$ROOT" rev-parse --abbrev-ref HEAD)"
+```
+
+## Find the active PRD
+
+```bash
 node "$SM" list-prds --repo-root "$ROOT"
 ```
 
-Pick the PRD: the one named in the argument, the only one, or ask if several. Set `PRD_DIR="$ROOT/.session-manager/$PRD_SLUG"`.
+Pick the PRD: the one named in the argument, the only one, or ask if several. Then set:
+
+```bash
+# Set PRD_SLUG to the slug you chose from the list-prds JSON array above:
+PRD_SLUG="<chosen slug>"
+PRD_DIR="$ROOT/.session-manager/$PRD_SLUG"
+```
 
 ## Load context
 
