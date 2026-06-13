@@ -36,3 +36,21 @@ test('composeCheckpoint defaults checkpointed when omitted', () => {
   const { data } = parseCheckpoint(md);
   assert.match(data.checkpointed, /^\d{4}-\d{2}-\d{2}T/);
 });
+
+test('parseCheckpoint does not extract keyFiles ordered list as prdFiles', () => {
+  // keyFiles prose contains an ordered list that must NOT be treated as PRD files.
+  const input = {
+    ...INPUT,
+    prdFiles: ['prd.md'],
+    keyFiles: '1. src/a.js\n2. src/b.js',
+  };
+  const md = composeCheckpoint(input);
+  const { prdFiles } = parseCheckpoint(md);
+  assert.deepEqual(prdFiles, ['prd.md']);
+});
+
+test('composeCheckpoint strips leading "- " from list items to avoid double-bullets', () => {
+  const md = composeCheckpoint({ ...INPUT, decisions: ['- foo'] });
+  const { sections } = parseCheckpoint(md);
+  assert.deepEqual(sections.decisions, ['foo']);
+});

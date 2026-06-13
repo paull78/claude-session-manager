@@ -6,6 +6,6 @@
     "claude-session-dashboard": "./scripts/open-dashboard.js"
   },
   "scripts": {
-    "test": "node --test 'scripts/**/*.test.js'"
+    "test": "node --test scripts/core/*.test.js scripts/sm.test.js"
   }
 }

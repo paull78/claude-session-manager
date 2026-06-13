@@ -18,6 +18,7 @@ function parseFrontmatter(text) {
   const data = {};
   for (const line of block.split('\n')) {
     if (!line.trim()) continue;
+    // Split on the FIRST colon only — values may contain colons (e.g. `feat: add x`).
     const idx = line.indexOf(':');
     if (idx === -1) continue;
     const key = line.slice(0, idx).trim();

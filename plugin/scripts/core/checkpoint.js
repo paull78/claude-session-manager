@@ -44,7 +44,8 @@ function composeCheckpoint(input) {
   }
   for (const [tagName, key] of LISTS) {
     const list = input[key] || [];
-    const inner = list.map((x) => `- ${x}`).join('\n');
+    // API expects plain strings; strip any accidental leading "- " so we don't double-bullet.
+    const inner = list.map((x) => `- ${String(x).replace(/^- /, '')}`).join('\n');
     parts.push(tag(tagName, inner), '');
   }
   return parts.join('\n');
@@ -62,16 +63,28 @@ function parseListSection(raw) {
     .filter(Boolean);
 }
 
+// Bound extraction to the region between the PRD intro line and the first XML tag,
+// so ordered lists in <key_files> prose are not wrongly treated as PRD file entries.
+function parsePrdFiles(body) {
+  const intro = 'Read the following PRD files in order:\n';
+  const start = body.indexOf(intro);
+  if (start === -1) return [];
+  const end = body.indexOf('\n<', start);
+  const region = end === -1 ? body.slice(start) : body.slice(start, end);
+  const files = [];
+  for (const line of region.split('\n')) {
+    const m = line.match(/^\d+\.\s+(.*\S)\s*$/);
+    if (m) files.push(m[1]);
+  }
+  return files;
+}
+
 function parseCheckpoint(content) {
   const { data, body } = parseFrontmatter(content);
   const sections = {};
   for (const [tagName, key] of PROSE) sections[key] = extractTag(body, tagName).trim();
   for (const [tagName, key] of LISTS) sections[key] = parseListSection(extractTag(body, tagName));
-  const prdFiles = [];
-  for (const line of body.split('\n')) {
-    const m = line.match(/^\d+\.\s+(.*\S)\s*$/);
-    if (m) prdFiles.push(m[1]);
-  }
+  const prdFiles = parsePrdFiles(body);
   return { data, sections, prdFiles };
 }
 

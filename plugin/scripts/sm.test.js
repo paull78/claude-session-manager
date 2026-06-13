@@ -27,6 +27,34 @@ test('set-task flips a checkbox in place', () => {
   assert.match(fs.readFileSync(file, 'utf8'), /- \[x\] a/);
 });
 
+function runFailing(args) {
+  try {
+    execFileSync('node', [SM, ...args], { encoding: 'utf8' });
+    throw new Error('expected non-zero exit');
+  } catch (err) {
+    if (!err.status) throw err; // re-throw unexpected errors
+    return err;
+  }
+}
+
+test('set-task without flags exits non-zero with descriptive message', () => {
+  const err = runFailing(['set-task']);
+  assert.notEqual(err.status, 0);
+  assert.match(err.stderr, /set-task requires --file, --index, and --done/);
+});
+
+test('checkpoint-write without flags exits non-zero with descriptive message', () => {
+  const err = runFailing(['checkpoint-write']);
+  assert.notEqual(err.status, 0);
+  assert.match(err.stderr, /checkpoint-write requires --dir and --input-file/);
+});
+
+test('resume-context without --dir exits non-zero with descriptive message', () => {
+  const err = runFailing(['resume-context']);
+  assert.notEqual(err.status, 0);
+  assert.match(err.stderr, /resume-context requires --dir/);
+});
+
 test('checkpoint-write then resume-context round-trips', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-cli-'));
   fs.writeFileSync(path.join(dir, 'task-01.md'), '## Steps\n- [x] a\n');

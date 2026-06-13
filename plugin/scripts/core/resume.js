@@ -15,11 +15,16 @@ function computeValidity(checkpointData, opts) {
     const ageMs = now.getTime() - new Date(checkpointData.checkpointed).getTime();
     if (ageMs > staleDays * 24 * 60 * 60 * 1000) return 'stale';
   }
+  // A checkpoint with no `checkpointed` timestamp is treated as 'fresh':
+  // age is unknown, so we do not flag it as stale.
   return 'fresh';
 }
 
 function readResumeContext(dir, opts) {
   const checkpointPath = path.join(dir, 'checkpoint.md');
+  if (!fs.existsSync(checkpointPath)) {
+    throw new Error(`No checkpoint.md found in ${dir} — run checkpoint-write first`);
+  }
   const cp = parseCheckpoint(fs.readFileSync(checkpointPath, 'utf8'));
   const tasks = parseTasksDir(dir);
   const validity = computeValidity(cp.data, opts);

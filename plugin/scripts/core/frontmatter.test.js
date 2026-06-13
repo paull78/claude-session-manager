@@ -23,3 +23,10 @@ test('serializeFrontmatter round-trips known keys', () => {
   assert.equal(data.branch, 'main');
   assert.equal(data.uncommitted_changes, false);
 });
+
+test('parseFrontmatter round-trips a value containing a colon (e.g. commit message)', () => {
+  // The first-colon split must preserve colons in values such as "feat: add auth".
+  const text = serializeFrontmatter({ last_commit: 'feat: add auth' });
+  const { data } = parseFrontmatter(text + '\nbody\n');
+  assert.equal(data.last_commit, 'feat: add auth');
+});

@@ -25,6 +25,20 @@ test('computeValidity returns fresh when recent and same branch', () => {
   assert.equal(v, 'fresh');
 });
 
+test('computeValidity returns fresh when checkpoint has no timestamp', () => {
+  // A checkpoint with no `checkpointed` field has unknown age and must not be flagged stale.
+  const v = computeValidity({ branch: 'main' }, { currentBranch: 'main', now: new Date() });
+  assert.equal(v, 'fresh');
+});
+
+test('readResumeContext throws when checkpoint.md is missing', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-resume-'));
+  assert.throws(
+    () => readResumeContext(dir, { currentBranch: 'main', now: new Date() }),
+    /No checkpoint\.md found/
+  );
+});
+
 test('readResumeContext bundles progress, checkpoint sections, and validity', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-resume-'));
   fs.writeFileSync(path.join(dir, 'task-01.md'), '## Steps\n- [x] a\n- [ ] b\n');
