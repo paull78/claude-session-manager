@@ -21,11 +21,14 @@ final reconciliation task.
 The PRD at `.session-manager/<prd-slug>/prd.md`. If the slug is ambiguous (several
 PRD dirs exist), ask the user which PRD to break down. `$ROOT` =
 `git rev-parse --show-toplevel`; the PRD dir is `$ROOT/.session-manager/<slug>/`.
+If `$ROOT/.session-manager/<slug>/` does not exist (the PRD has not been authored
+yet), stop and ask the user to run `authoring-a-prd` first — do not create task
+files for a non-existent PRD.
 
 ## Format contract (load-bearing)
 
 The session-manager tracker parses progress from these task files. You MUST:
-- Use the headings and order in `references/task-template.md`.
+- Use the headings and order in `references/task-template.md` (relative to this skill's directory).
 - Put trackable items only under `## Acceptance Criteria` and `## Steps`, as
   `- [ ]` (open) / `- [x]` (done) checkboxes. The parser counts ONLY those two
   sections. Sanity / Quick Test Quality boxes are intentionally not counted.

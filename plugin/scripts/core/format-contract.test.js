@@ -27,9 +27,9 @@ test('task template does NOT count Sanity / Quick Test Quality boxes as progress
   assert.equal(parsed.total, 3);
 });
 
-test('PRD template carries the fixed section set', () => {
+test('PRD template carries the fixed section set in order', () => {
   const content = fs.readFileSync(PRD_TEMPLATE, 'utf8');
-  for (const heading of [
+  const headings = [
     '## Problem Statement',
     '## Solution',
     '## Acceptance Criteria',
@@ -38,7 +38,11 @@ test('PRD template carries the fixed section set', () => {
     '## Testing Decisions',
     '## Risks & Open Questions',
     '## Out of Scope',
-  ]) {
-    assert.ok(content.includes(heading), `PRD template must contain "${heading}"`);
+  ];
+  let pos = 0;
+  for (const heading of headings) {
+    const found = content.indexOf(heading, pos);
+    assert.ok(found !== -1, `PRD template must contain "${heading}" after position ${pos}`);
+    pos = found + heading.length;
   }
 });

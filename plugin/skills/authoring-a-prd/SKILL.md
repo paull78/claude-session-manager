@@ -16,7 +16,12 @@ is that file on disk, following `references/prd-template.md` exactly.
   directories up from THIS skill's directory then `scripts/sm.js`
   (`<plugin>/scripts/sm.js`). Derive it from the skill-loading path; use `$HOME`
   rather than typing a username, and copy values verbatim from command output.
-- `references/prd-template.md` — the required section format (sibling of this file).
+  For example, if this skill loaded from `/path/to/plugin/skills/authoring-a-prd/SKILL.md`,
+  then `$SM` is `/path/to/plugin/scripts/sm.js` — go up two directories from the
+  skill's directory to the plugin root, then append `scripts/sm.js`. Also read the
+  template at `references/prd-template.md` and other `references/...` paths relative
+  to this skill's own directory.
+- `references/prd-template.md` — the required section format (in the `references/` subdirectory next to this file).
 
 ## Step 1 — Understand
 
