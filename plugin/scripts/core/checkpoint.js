@@ -1,7 +1,11 @@
 // plugin/scripts/core/checkpoint.js
 'use strict';
 
+const fs = require('node:fs');
+const path = require('node:path');
 const { parseFrontmatter, serializeFrontmatter } = require('./frontmatter');
+const { writeFileAtomic } = require('./atomic');
+const { appendSessionEntry } = require('./session-log');
 
 const PROSE = [
   ['context', 'context'],
@@ -71,4 +75,23 @@ function parseCheckpoint(content) {
   return { data, sections, prdFiles };
 }
 
-module.exports = { composeCheckpoint, parseCheckpoint, PROSE, LISTS };
+function writeCheckpoint(dir, input) {
+  const checkpointPath = path.join(dir, 'checkpoint.md');
+  if (fs.existsSync(checkpointPath)) {
+    const prior = parseCheckpoint(fs.readFileSync(checkpointPath, 'utf8'));
+    const logPath = path.join(dir, 'session-log.md');
+    const existingLog = fs.existsSync(logPath) ? fs.readFileSync(logPath, 'utf8') : '';
+    const entry = {
+      date: prior.data.checkpointed || new Date().toISOString(),
+      context: prior.sections.context,
+      decisions: prior.sections.decisions,
+      blockers: prior.sections.blockers,
+      notes: prior.sections.notes,
+    };
+    writeFileAtomic(logPath, appendSessionEntry(existingLog, entry));
+  }
+  writeFileAtomic(checkpointPath, composeCheckpoint(input));
+  return { success: true, file: checkpointPath };
+}
+
+module.exports = { composeCheckpoint, parseCheckpoint, writeCheckpoint, PROSE, LISTS };
