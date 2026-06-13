@@ -86,6 +86,11 @@ function main(argv) {
       process.stdout.write(JSON.stringify(res));
       return;
     }
+    case 'list-prds': {
+      if (!flags['repo-root']) throw new Error('list-prds requires --repo-root');
+      process.stdout.write(JSON.stringify(core.listPrds(flags['repo-root'])));
+      return;
+    }
     default:
       throw new Error(`unknown command: ${cmd}`);
   }

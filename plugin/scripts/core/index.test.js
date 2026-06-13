@@ -8,7 +8,7 @@ test('index re-exports the public core functions', () => {
     'composeCheckpoint', 'parseCheckpoint', 'writeCheckpoint',
     'computeValidity', 'readResumeContext', 'writeFileAtomic',
     'nextSessionNumber', 'appendSessionEntry',
-    'slugify', 'prdDir', 'ensurePrdDir', 'listTaskFiles',
+    'slugify', 'prdDir', 'ensurePrdDir', 'listTaskFiles', 'listPrds',
     'ensureIgnored', 'centralPrdDir', 'snapshotPrd', 'mirror']) {
     assert.equal(typeof core[name], 'function', `${name} should be exported`);
   }

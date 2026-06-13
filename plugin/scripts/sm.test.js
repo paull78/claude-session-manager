@@ -107,3 +107,19 @@ test('mirror without --prd-slug exits non-zero with a descriptive error', () => 
   assert.notEqual(status, 0);
   assert.match(stderr, /mirror requires/);
 });
+
+test('list-prds emits a JSON array of slugs', () => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-cli-lp-'));
+  const dir = path.join(repo, '.session-manager', 'auth');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'prd.md'), '# x\n');
+  const out = JSON.parse(run(['list-prds', '--repo-root', repo]));
+  assert.deepEqual(out, ['auth']);
+});
+
+test('list-prds without --repo-root errors descriptively', () => {
+  let status = 0; let stderr = '';
+  try { run(['list-prds']); } catch (err) { status = err.status; stderr = String(err.stderr); }
+  assert.notEqual(status, 0);
+  assert.match(stderr, /list-prds requires --repo-root/);
+});
