@@ -27,8 +27,9 @@ CLI core** — no SQLite, no bespoke event journal.
 - Preserve the decisions that led to a PRD, linked to that PRD.
 - **Never lose a session or a piece of progress**, even if the user forgets to
   run a command (top requirement).
-- Be **skill-agnostic**: register PRDs/tasks authored by *any* skill or by hand.
-  The user's own `-time` skills must not be mandatory.
+- Be **self-contained**: bundle our own PRD/task authoring skills (adapted from
+  the user's `-time` skills) emitting a well-defined, parser-stable format. No
+  external skills required to run the plugin.
 - Stay **pure Node.js + POSIX bash, zero external dependencies** (existing
   plugin principle).
 
@@ -62,8 +63,10 @@ structured files**; a tested CLI core does every write and parse.
 - **Parallel copies of the same repo, one PRD across branches → per-branch
   checklists.** dev-workflow has no concept of this; it is the founding premise
   of this plugin.
-- **Skill-agnostic intake.** dev-workflow forces its own `/dev-plan`; we register
-  whatever exists and normalize it.
+- **Self-contained authoring.** We bundle our own PRD/task skills (adapted from
+  the user's `prd-time`/`task-time`) with format guardrails, so the tracked
+  format is correct by construction — no external skill dependency, no
+  normalization step.
 - **Lossless preservation backstop** via hooks. dev-workflow saves nothing if you
   forget to checkpoint; we never lose the raw session.
 - **Pure-Node, zero-dep.** dev-workflow uses TypeScript + npm deps; we keep the
@@ -111,11 +114,17 @@ PRESERVATION — 2 hook touches + central durable mirror
 ```
 <repo>/.session-manager/
   <prd-slug>/
-    prd.md          # PRD content, normalized format (any authoring source)
-    tasks.md        # checklist: "- [ ]" / "- [x]" — the format the parser owns
-    checkpoint.md   # latest state: YAML frontmatter + tagged sections
-    session-log.md  # append-only per-session history (decisions/blockers/notes)
+    prd.md               # PRD doc (Problem/Solution/Acceptance Criteria/...)
+    task-01-<name>.md    # task file: ## Acceptance Criteria + ## Steps checkboxes
+    task-02-<name>.md    # ...one per independent unit of work
+    task-NN-reconcile.md # final reconciliation task
+    checkpoint.md        # latest state: YAML frontmatter + tagged sections
+    session-log.md       # append-only per-session history
 ```
+- One PRD = one `prd.md` + N `task-NN-*.md` files (the shape `prd-time` +
+  `task-time` produce). **Progress = ticked `- [ ]` boxes aggregated across all
+  task files.** The PRD doc itself carries no checkboxes; its "done" signal is
+  its Acceptance Criteria, distributed into the task files.
 - Added to the repo's `.gitignore` (no project-history pollution, no cross-copy
   merge conflicts). Where the user edits and ticks boxes during work.
 
@@ -154,10 +163,14 @@ Task state is keyed by `(prdId, repoSlug, branch)`. `meta.json`:
 Dashboard renders the PRD once, then **one checklist per branch**. "Overall"
 is a roll-up label (max done across branches), not a merge.
 
-### 5.4 File formats (owned by the CLI/parser)
-- `tasks.md`: markdown checkboxes; tolerant parser (mixed markers, numbering).
-  If unparseable, the document is still snapshotted and recorded as
-  "no parseable tasks".
+### 5.4 File formats (owned by the CLI/parser + bundled skills)
+- `prd.md`: fixed section headings from the bundled `authoring-a-prd` skill
+  (Problem, Solution, Acceptance Criteria, Architecture Decisions, Interface
+  Contracts, Testing Decisions, Risks, Out of Scope).
+- `task-NN-*.md`: fixed headings from the bundled `breaking-down-tasks` skill;
+  the parser reads the `## Acceptance Criteria` and `## Steps` `- [ ]`/`- [x]`
+  lists. Tolerant of mixed markers; an unparseable file is still snapshotted and
+  recorded as "no parseable tasks". PRD progress aggregates across all task files.
 - `checkpoint.md`: YAML frontmatter (`branch`, `last_commit`,
   `uncommitted_changes`, `checkpointed`) + tagged sections (`<context>`,
   `<current_state>`, `<next_action>`, `<key_files>`, `<decisions>`,
@@ -170,13 +183,15 @@ All four are markdown prompts that orchestrate the CLI core. They never write
 structured files directly.
 
 ### `/session-manager:track [title|path]`
-Intake — creates the tracked unit. Skill-agnostic:
-1. Author the PRD via the best available skill (configurable preference with
-   smart fallback; or author directly; or accept an existing file by path).
-2. **Normalize** the result to the standard PRD/tasks format (works even if the
-   authoring skill is uncooperative — normalization is a post-step).
-3. Write to the in-repo standard path; register in the central mirror (first
-   snapshot + `meta.json` entry); set `projectSlug`/`prdId` on the session.
+Intake — creates the tracked unit using the **bundled** authoring skills:
+1. Invoke `authoring-a-prd` (bundled, adapted from `prd-time`) → writes
+   `.session-manager/<prd-slug>/prd.md` in the guardrailed format. Then invoke
+   `breaking-down-tasks` (bundled, adapted from `task-time`) → writes the
+   `task-NN-*.md` files. Both emit parser-stable formats by construction.
+   *Escape hatch:* `/track ./existing.md` adopts a hand-written PRD if it
+   validates against the format, then offers to generate task files.
+2. Register: first snapshot into the central mirror + `meta.json` entry; set
+   `prdId` on the current session.
 
 ### `/session-manager:save [note]`
 Checkpoint — the workhorse:
@@ -200,9 +215,23 @@ CLAUDE.md/memory distribution), add to `knowledge-index.json`. Heavyweight and
 deliberate — kept as its own command.
 
 ### Utilities (unchanged role)
-- `/session-manager:setup` — config (now also optional `prdSkill`/`taskSkill`
-  preferences).
+- `/session-manager:setup` — config (repos, groups, resume reminder behavior).
 - `/session-manager:dashboard` — launch the viewer.
+
+### Bundled authoring skills (self-contained)
+Adapted from the user's `prd-time`/`task-time` and vendored into the plugin so
+no external skill is required:
+- **`authoring-a-prd`** — architecture selection → problem/solution interview →
+  codebase exploration → thorough questioning → writes `prd.md` with the fixed
+  section set. External deps (`question-time`, architecture-knowledge skills) are
+  inlined or made optional so the skill stands alone.
+- **`breaking-down-tasks`** — splits the PRD into independent, parallelizable
+  `task-NN-*.md` files (vertical slices, optional TDD, a final reconciliation
+  task), each with `## Acceptance Criteria` and `## Steps` checkbox lists.
+
+The format these emit IS the contract the CLI parser depends on; the two MUST be
+kept in sync (see §12). Decision-capture for `/save` is baked into that command —
+no bundled `save-time`.
 
 ## 7. Hooks (preservation only)
 
@@ -222,8 +251,9 @@ reminder injection.
 ## 8. CLI core surface
 
 Pure Node, zero-dep, the only writer/parser of structured files. Fixture-tested.
-- `parse-tasks <file>` → `{ tasks:[{text,done}], done, total }`
-- `set-task --file --index --done` → flip a checkbox, format-safe
+- `parse-tasks <prd-dir>` → aggregate across all `task-NN-*.md`:
+  `{ files:[{file, tasks:[{text,done}]}], done, total }`
+- `set-task --file --index --done` → flip a checkbox in a task file, format-safe
 - `checkpoint-write --dir --input-file` → write `checkpoint.md` + append log
 - `resume-context --dir` → resume bundle incl. `validity`
 - `mirror --repo --branch --prd` → copy working copy → central store
@@ -259,6 +289,9 @@ repo has **no tests**.
   `save`; `history`/`search-knowledge` absorbed by dashboard + skill auto-consult.
 - Keep & adapt: `setup`, `dashboard`, `knowledge-index.json`, takeaway flow,
   repo-slug resolution, transcript discovery utilities.
+- Vendor `prd-time`/`task-time` ideas as bundled `authoring-a-prd` /
+  `breaking-down-tasks` skills (self-contained, format-guardrailed). Bake
+  decision-capture into `/save` (no bundled `save-time`).
 - Existing per-session JSON snapshots: one-time importer optional; not required
   (old data can remain readable in the Sessions tab).
 
@@ -266,9 +299,10 @@ repo has **no tests**.
 
 - **Namespace rename breaks existing installs.** Acceptable mid-pivot; note in
   release. Confirm marketplace slug handling.
-- **Normalization fidelity:** mapping arbitrary skill output to the standard
-  format may lose structure for unusual PRDs. Mitigation: always snapshot the
-  raw document alongside the normalized one.
+- **Skill/parser format drift:** the bundled `authoring-a-prd` /
+  `breaking-down-tasks` skills and the CLI parser must agree on section headings
+  and checkbox syntax. Mitigation: a shared fixtures set used both as bundled-skill
+  output examples and as parser tests; a check that sample skill output parses.
 - **`.gitignore` mutation:** `track` edits the repo's `.gitignore`; must be
   idempotent and only touch a clearly-marked block.
 - **Decision extraction quality:** imperfect, but the raw transcript is archived,
@@ -278,11 +312,13 @@ repo has **no tests**.
 
 Tracer-bullet order, each slice independently testable:
 1. CLI core + fixture tests (`parse-tasks`, `set-task`, `checkpoint-write`,
-   `resume-context`) — no commands yet.
-2. In-repo working-copy format + `.gitignore` handling + `mirror`.
-3. `track` and `save` commands end-to-end on one branch.
-4. Per-branch state + central `meta.json` + `rebuild`.
-5. `resume` + `close`.
-6. Hooks: SessionStart reminder + SessionEnd backstop.
-7. Dashboard PRD view.
-8. Namespace rename + migration cleanup + docs.
+   `resume-context`) — no commands yet. Fixtures define the format contract.
+2. In-repo working-copy layout + `.gitignore` handling + `mirror`.
+3. Bundled `authoring-a-prd` + `breaking-down-tasks` skills emitting the
+   guardrailed format (validated against the step-1 fixtures).
+4. `track` and `save` commands end-to-end on one branch.
+5. Per-branch state + central `meta.json` + `rebuild`.
+6. `resume` + `close`.
+7. Hooks: SessionStart reminder + SessionEnd backstop.
+8. Dashboard PRD view.
+9. Namespace rename + migration cleanup + docs.
