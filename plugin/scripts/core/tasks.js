@@ -31,4 +31,16 @@ function parseTaskFile(content, countedSections = COUNTED_SECTIONS) {
   return { items, done, total: items.length };
 }
 
-module.exports = { parseTaskFile, COUNTED_SECTIONS, CHECKBOX_RE };
+function setTaskInContent(content, index, done) {
+  const { items } = parseTaskFile(content);
+  if (index < 0 || index >= items.length) {
+    throw new RangeError(`task index ${index} out of range (0..${items.length - 1})`);
+  }
+  const lines = content.split('\n');
+  const target = items[index].line - 1; // convert 1-based to 0-based array index
+  const marker = done ? 'x' : ' ';
+  lines[target] = lines[target].replace(CHECKBOX_RE, (_m, _box, text) => `- [${marker}] ${text}`);
+  return lines.join('\n');
+}
+
+module.exports = { parseTaskFile, setTaskInContent, COUNTED_SECTIONS, CHECKBOX_RE };
