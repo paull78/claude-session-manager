@@ -3,6 +3,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { writeFileAtomic } = require('./atomic');
 
 const BEGIN = '# >>> claude-session-manager >>>';
 const END = '# <<< claude-session-manager <<<';
@@ -22,7 +23,7 @@ function ensureIgnored(repoRoot, entry = '.session-manager/') {
   const block = [BEGIN, entry, END].join('\n');
   const base = content === '' ? '' : content.endsWith('\n') ? content : content + '\n';
   const spacer = base === '' ? '' : '\n';
-  fs.writeFileSync(file, base + spacer + block + '\n', 'utf8');
+  writeFileAtomic(file, base + spacer + block + '\n');
   return { changed: true, file };
 }
 

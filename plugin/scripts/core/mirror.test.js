@@ -47,3 +47,11 @@ test('mirror clears a task file that was removed from the working copy', () => {
   assert.ok(!fs.existsSync(path.join(branchDir, 'task-02-b.md')));
   assert.ok(fs.existsSync(path.join(branchDir, 'task-01-a.md')));
 });
+
+test('mirror rejects a branch containing ".." path segments', () => {
+  const { repoRoot, centralRoot } = setup();
+  assert.throws(
+    () => mirror({ repoRoot, prdSlug: 'auth', centralRoot, repoSlug: 'repo-a', branch: '../evil' }),
+    /must not contain/,
+  );
+});

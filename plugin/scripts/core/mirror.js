@@ -42,6 +42,11 @@ function snapshotPrd(centralPrd, content) {
 }
 
 function mirror({ repoRoot, prdSlug, centralRoot, repoSlug, branch }) {
+  for (const [key, value] of Object.entries({ prdSlug, repoSlug, branch })) {
+    if (/(^|[/\\])\.\.([/\\]|$)/.test(String(value))) {
+      throw new Error(`${key} must not contain ".." path segments`);
+    }
+  }
   const workDir = prdDir(repoRoot, prdSlug);
   const centralPrd = centralPrdDir(centralRoot, repoSlug, prdSlug);
 
