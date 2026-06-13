@@ -27,4 +27,19 @@ function listTaskFiles(dir) {
   return names.filter((n) => TASK_FILE_RE.test(n)).sort();
 }
 
-module.exports = { prdDir, ensurePrdDir, listTaskFiles, WORKING_DIR };
+function listPrds(repoRoot) {
+  const base = path.join(repoRoot, WORKING_DIR);
+  let entries;
+  try {
+    entries = fs.readdirSync(base, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  return entries
+    .filter((e) => e.isDirectory())
+    .map((e) => e.name)
+    .filter((name) => fs.existsSync(path.join(base, name, 'prd.md')))
+    .sort();
+}
+
+module.exports = { prdDir, ensurePrdDir, listTaskFiles, listPrds, WORKING_DIR };
