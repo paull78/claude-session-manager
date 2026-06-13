@@ -2,6 +2,8 @@
 'use strict';
 
 const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const core = require('./core');
 
 function parseFlags(args) {
@@ -55,6 +57,33 @@ function main(argv) {
       const now = flags.now ? new Date(flags.now) : new Date();
       const bundle = core.readResumeContext(flags.dir, { currentBranch: flags.branch, now });
       process.stdout.write(JSON.stringify(bundle));
+      return;
+    }
+    case 'slugify': {
+      const title = positional.join(' ');
+      if (!title) throw new Error('slugify requires a title argument');
+      process.stdout.write(core.slugify(title));
+      return;
+    }
+    case 'ensure-gitignore': {
+      if (!flags['repo-root']) throw new Error('ensure-gitignore requires --repo-root');
+      const res = core.ensureIgnored(flags['repo-root'], flags.entry || '.session-manager/');
+      process.stdout.write(JSON.stringify(res));
+      return;
+    }
+    case 'mirror': {
+      if (!flags['repo-root'] || !flags['prd-slug'] || !flags['repo-slug'] || !flags.branch) {
+        throw new Error('mirror requires --repo-root, --prd-slug, --repo-slug, and --branch');
+      }
+      const centralRoot = flags.central || path.join(os.homedir(), '.claude', 'session-manager');
+      const res = core.mirror({
+        repoRoot: flags['repo-root'],
+        prdSlug: flags['prd-slug'],
+        centralRoot,
+        repoSlug: flags['repo-slug'],
+        branch: flags.branch,
+      });
+      process.stdout.write(JSON.stringify(res));
       return;
     }
     default:

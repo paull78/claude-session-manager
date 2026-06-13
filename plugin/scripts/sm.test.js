@@ -70,3 +70,40 @@ test('checkpoint-write then resume-context round-trips', () => {
   assert.equal(bundle.validity, 'fresh');
   assert.equal(bundle.progress.total, 1);
 });
+
+test('slugify subcommand prints the slug', () => {
+  const out = run(['slugify', 'Add OAuth Login']).trim();
+  assert.equal(out, 'add-oauth-login');
+});
+
+test('ensure-gitignore creates a marked block', () => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-cli-gi-'));
+  const res = JSON.parse(run(['ensure-gitignore', '--repo-root', repo]));
+  assert.equal(res.changed, true);
+  assert.match(fs.readFileSync(path.join(repo, '.gitignore'), 'utf8'), /\.session-manager\//);
+});
+
+test('mirror subcommand snapshots into the central store', () => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-cli-mir-repo-'));
+  const central = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-cli-mir-central-'));
+  const dir = path.join(repo, '.session-manager', 'auth');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'prd.md'), '# PRD\n');
+  fs.writeFileSync(path.join(dir, 'task-01.md'), '## Steps\n- [ ] a\n');
+  const res = JSON.parse(run(['mirror', '--repo-root', repo, '--prd-slug', 'auth',
+    '--repo-slug', 'repo-a', '--branch', 'main', '--central', central]));
+  assert.equal(res.prdVersion, 1);
+  assert.ok(fs.existsSync(path.join(central, 'repos', 'repo-a', 'prds', 'auth', 'branches', 'main', 'task-01.md')));
+});
+
+test('mirror without --prd-slug exits non-zero with a descriptive error', () => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-cli-mir-err-'));
+  let status = 0; let stderr = '';
+  try {
+    run(['mirror', '--repo-root', repo, '--repo-slug', 'r', '--branch', 'main']);
+  } catch (err) {
+    status = err.status; stderr = String(err.stderr);
+  }
+  assert.notEqual(status, 0);
+  assert.match(stderr, /mirror requires/);
+});
