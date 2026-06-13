@@ -1,0 +1,38 @@
+---
+description: Complete a tracked PRD — generate a takeaway (patterns, lessons, reusable snippets), route learnings to CLAUDE.md/memory with approval, and index it for search.
+---
+
+# Close a PRD
+
+## Identify
+
+```bash
+SM="${CLAUDE_PLUGIN_ROOT}/scripts/sm.js"
+ROOT="$(git rev-parse --show-toplevel)"
+BRANCH="$(git -C "$ROOT" rev-parse --abbrev-ref HEAD)"
+node "$SM" list-prds --repo-root "$ROOT"
+```
+
+Pick the PRD (argument, the only one, or ask). Derive `REPO_SLUG` as in the `track` command. Set `PRD_DIR="$ROOT/.session-manager/$PRD_SLUG"`. Confirm with the user that they want to close it.
+
+## Gather context
+
+Read `$PRD_DIR/prd.md`, the task files, `$PRD_DIR/checkpoint.md`, and `$PRD_DIR/session-log.md` (decisions across sessions), plus `git -C "$ROOT" log --oneline` for the branch.
+
+## Generate the takeaway
+
+Write `$PRD_DIR/takeaway.md` with: **Summary** (what was built; session/commit counts), **Patterns & Conventions**, **Lessons Learned**, **Reusable Snippets**. Under 500 words. This file may reference specific files/code.
+
+## Distribute learnings (per section, with approval)
+
+For each section, **generalize** it (strip project-specific names/paths down to the underlying principle), then ask where it should go with AskUserQuestion: **CLAUDE.md**, **Memory**, **Both**, or **Skip**. Never auto-write. Apply approved sections — append to the repo's `CLAUDE.md` under a dated `## Learnings (<PRD title>)` heading; for memory, write a memory file and update `MEMORY.md`.
+
+## Index, mark complete, mirror
+
+1. Add an entry to `~/.claude/session-manager/knowledge-index.json` (an object `{ "schemaVersion": 1, "entries": [...] }`; create it if absent). Each entry: `{ "project": "<$PRD_SLUG>", "repo": "<$REPO_SLUG>", "completedAt": "<ISO>", "summary": "<one line>", "tags": [...], "takeawayPath": "<$PRD_DIR/takeaway.md>" }`. Extract 5–15 tags from the takeaway.
+2. Mark the PRD complete: write `$PRD_DIR/.status` containing the single word `completed`. (Formal status lives in `meta.json` from a later step.)
+3. Mirror: `node "$SM" mirror --repo-root "$ROOT" --prd-slug "$PRD_SLUG" --repo-slug "$REPO_SLUG" --branch "$BRANCH"`.
+
+## Confirm
+
+Summarize what was written where, and that the takeaway is searchable via the knowledge index.
