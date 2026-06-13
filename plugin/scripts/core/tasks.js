@@ -1,6 +1,9 @@
 // plugin/scripts/core/tasks.js
 'use strict';
 
+const fs = require('node:fs');
+const path = require('node:path');
+
 const COUNTED_SECTIONS = ['Acceptance Criteria', 'Steps'];
 const HEADING_RE = /^##\s+(.*\S)\s*$/;
 const CHECKBOX_RE = /^- \[([ xX])\]\s+(.*\S)\s*$/;
@@ -43,4 +46,27 @@ function setTaskInContent(content, index, done) {
   return lines.join('\n');
 }
 
-module.exports = { parseTaskFile, setTaskInContent, COUNTED_SECTIONS, CHECKBOX_RE };
+const TASK_FILE_RE = /^task-.*\.md$/;
+
+function parseTasksDir(dir) {
+  let names;
+  try {
+    names = fs.readdirSync(dir);
+  } catch {
+    return { files: [], done: 0, total: 0 };
+  }
+  const taskNames = names.filter((n) => TASK_FILE_RE.test(n)).sort();
+  const files = [];
+  let done = 0;
+  let total = 0;
+  for (const name of taskNames) {
+    const content = fs.readFileSync(path.join(dir, name), 'utf8');
+    const parsed = parseTaskFile(content);
+    files.push({ file: name, items: parsed.items, done: parsed.done, total: parsed.total });
+    done += parsed.done;
+    total += parsed.total;
+  }
+  return { files, done, total };
+}
+
+module.exports = { parseTaskFile, setTaskInContent, parseTasksDir, COUNTED_SECTIONS, CHECKBOX_RE, TASK_FILE_RE };
