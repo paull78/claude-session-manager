@@ -51,3 +51,60 @@ test('composeReminder: empty, single, and multiple', () => {
   );
   assert.match(multi, /2 tracked PRDs on main: "A" 1\/2, "B" 0\/5\./);
 });
+
+const { archiveSession } = require('./central');
+const { readMeta } = require('./meta');
+
+test('archiveSession copies the transcript, appends a root session-log, and records the session id', () => {
+  const central = tmp();
+  seedPrd(central, 'repo-a', 'auth', { title: 'Auth', branch: 'main', done: 1, total: 3 });
+  const transcript = path.join(tmp(), 't.jsonl');
+  fs.writeFileSync(transcript, '{"type":"user"}\n{"type":"assistant"}\n');
+
+  const res = archiveSession({
+    centralRoot: central, repoSlug: 'repo-a', prdId: 'auth', branch: 'main',
+    sessionId: 'sess-9', transcriptPath: transcript, now: '2026-06-15T12:00:00Z',
+  });
+  assert.equal(res.transcriptArchived, true);
+
+  const centralPrd = path.join(central, 'repos', 'repo-a', 'prds', 'auth');
+  assert.ok(fs.existsSync(path.join(centralPrd, 'transcripts', 'sess-9.jsonl')));
+  const log = fs.readFileSync(path.join(centralPrd, 'session-log.md'), 'utf8');
+  assert.match(log, /## Session 1 — 2026-06-15T12:00:00Z/);
+  assert.match(log, /sess-9\.jsonl/);
+  const meta = readMeta(centralPrd);
+  assert.deepEqual(meta.sessionIds, ['sess-9']);
+  assert.equal(meta.updatedAt, '2026-06-15T12:00:00Z');
+});
+
+test('archiveSession is a no-op for an untracked PRD (no meta.json)', () => {
+  const central = tmp();
+  const res = archiveSession({
+    centralRoot: central, repoSlug: 'repo-a', prdId: 'ghost', branch: 'main',
+    sessionId: 'sess-1', transcriptPath: null, now: 'T',
+  });
+  assert.equal(res.skipped, true);
+  assert.ok(!fs.existsSync(path.join(central, 'repos', 'repo-a', 'prds', 'ghost')));
+});
+
+test('archiveSession still logs when the transcript is missing/unreadable', () => {
+  const central = tmp();
+  seedPrd(central, 'repo-a', 'auth', { title: 'Auth', branch: 'main', done: 0, total: 2 });
+  const res = archiveSession({
+    centralRoot: central, repoSlug: 'repo-a', prdId: 'auth', branch: 'main',
+    sessionId: 'sess-2', transcriptPath: '/no/such/file.jsonl', now: 'T2',
+  });
+  assert.equal(res.transcriptArchived, false);
+  const centralPrd = path.join(central, 'repos', 'repo-a', 'prds', 'auth');
+  assert.match(fs.readFileSync(path.join(centralPrd, 'session-log.md'), 'utf8'), /## Session 1 — T2/);
+  assert.deepEqual(readMeta(centralPrd).sessionIds, ['sess-2']);
+});
+
+test('archiveSession rejects a path-unsafe sessionId', () => {
+  const central = tmp();
+  seedPrd(central, 'repo-a', 'auth', { title: 'Auth', branch: 'main' });
+  assert.throws(
+    () => archiveSession({ centralRoot: central, repoSlug: 'repo-a', prdId: 'auth', branch: 'main', sessionId: '../evil', transcriptPath: null }),
+    /path-safe segment/,
+  );
+});

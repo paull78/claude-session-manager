@@ -60,4 +60,56 @@ function composeReminder(prds, branch) {
     + 'Run /session-manager:save to checkpoint.';
 }
 
-module.exports = { repoSlugFromRemote, findActivePrds, composeReminder };
+function archiveSession({ centralRoot, repoSlug, prdId, branch, sessionId, transcriptPath, now }) {
+  for (const [key, value] of Object.entries({ repoSlug, prdId, sessionId })) {
+    const v = String(value);
+    if (v.includes('/') || v.includes('\\') || v === '..' || v === '.') {
+      throw new Error(`${key} must be a single path-safe segment`);
+    }
+  }
+  const centralPrd = path.join(centralRoot, 'repos', repoSlug, 'prds', prdId);
+  if (!fs.existsSync(path.join(centralPrd, 'meta.json'))) {
+    return { skipped: true, reason: 'untracked' };
+  }
+
+  const stamp = now || new Date().toISOString();
+  const result = { centralPrd, transcriptArchived: false, sessionId };
+
+  // 1. Archive the raw transcript (lossless backstop).
+  if (transcriptPath) {
+    let raw = null;
+    try {
+      raw = fs.readFileSync(transcriptPath, 'utf8');
+    } catch {
+      raw = null;
+    }
+    if (raw != null) {
+      const tdir = path.join(centralPrd, 'transcripts');
+      fs.mkdirSync(tdir, { recursive: true });
+      writeFileAtomic(path.join(tdir, `${sessionId}.jsonl`), raw);
+      result.transcriptArchived = true;
+    }
+  }
+
+  // 2. Append a backstop entry to the PRD-root merged session-log (append-only).
+  const logPath = path.join(centralPrd, 'session-log.md');
+  const existingLog = fs.existsSync(logPath) ? fs.readFileSync(logPath, 'utf8') : '';
+  const entry = {
+    date: stamp,
+    context: `Auto-captured at session end on branch ${branch}.`
+      + (result.transcriptArchived ? ` Transcript archived as ${sessionId}.jsonl.` : ''),
+    decisions: [],
+    blockers: [],
+    notes: [],
+  };
+  writeFileAtomic(logPath, appendSessionEntry(existingLog, entry));
+
+  // 3. Record the session id + bump updatedAt in meta.
+  let meta = readMeta(centralPrd);
+  meta = applyFields(meta, { sessionId, updatedAt: stamp });
+  writeMeta(centralPrd, meta);
+
+  return result;
+}
+
+module.exports = { repoSlugFromRemote, findActivePrds, composeReminder, archiveSession };
