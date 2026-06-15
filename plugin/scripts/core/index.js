@@ -13,4 +13,5 @@ module.exports = {
   ...require('./gitignore'),
   ...require('./mirror'),
   ...require('./meta'),
+  ...require('./central'),
 };

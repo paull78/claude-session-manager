@@ -198,3 +198,65 @@ test('mirror without --status does not overwrite an existing completed status', 
   assert.equal(out.meta.completedAt, 'DONE');
   assert.equal(out.meta.updatedAt, 'T3'); // but updatedAt still advances
 });
+
+test('reminder prints the composed line for an active PRD on the branch', () => {
+  const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-cli-rem-repo-'));
+  const central = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-cli-rem-central-'));
+  const dir = path.join(repoRoot, '.session-manager', 'auth');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'prd.md'), '# Auth\n');
+  fs.writeFileSync(path.join(dir, 'task-01-a.md'), '## Steps\n- [x] a\n- [ ] b\n');
+  run(['mirror', '--repo-root', repoRoot, '--prd-slug', 'auth', '--repo-slug', 'repo-a',
+    '--branch', 'main', '--central', central, '--title', 'Auth', '--status', 'active', '--now', 'T1']);
+  const out = run(['reminder', '--repo-root', repoRoot, '--branch', 'main', '--repo-slug', 'repo-a', '--central', central]);
+  assert.match(out, /Tracking PRD "Auth" on main: 1\/2 done/);
+});
+
+test('reminder prints nothing when no active PRD matches the branch', () => {
+  const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-cli-rem2-repo-'));
+  const central = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-cli-rem2-central-'));
+  const out = run(['reminder', '--repo-root', repoRoot, '--branch', 'main', '--repo-slug', 'repo-a', '--central', central]);
+  assert.equal(out, '');
+});
+
+test('active-prds emits JSON of active PRDs on the branch', () => {
+  const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-cli-ap-repo-'));
+  const central = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-cli-ap-central-'));
+  const dir = path.join(repoRoot, '.session-manager', 'auth');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'prd.md'), '# Auth\n');
+  fs.writeFileSync(path.join(dir, 'task-01-a.md'), '## Steps\n- [x] a\n');
+  run(['mirror', '--repo-root', repoRoot, '--prd-slug', 'auth', '--repo-slug', 'repo-a', '--branch', 'main', '--central', central, '--title', 'Auth', '--status', 'active', '--now', 'T1']);
+  const out = JSON.parse(run(['active-prds', '--repo-root', repoRoot, '--branch', 'main', '--repo-slug', 'repo-a', '--central', central]));
+  assert.equal(out.repoSlug, 'repo-a');
+  assert.equal(out.prds.length, 1);
+  assert.equal(out.prds[0].prdId, 'auth');
+});
+
+test('archive-session archives a transcript and records the session', () => {
+  const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-cli-as-repo-'));
+  const central = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-cli-as-central-'));
+  const dir = path.join(repoRoot, '.session-manager', 'auth');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'prd.md'), '# Auth\n');
+  fs.writeFileSync(path.join(dir, 'task-01-a.md'), '## Steps\n- [x] a\n');
+  run(['mirror', '--repo-root', repoRoot, '--prd-slug', 'auth', '--repo-slug', 'repo-a', '--branch', 'main', '--central', central, '--title', 'Auth', '--status', 'active', '--now', 'T1']);
+  const transcript = path.join(repoRoot, 't.jsonl');
+  fs.writeFileSync(transcript, '{"x":1}\n');
+  const res = JSON.parse(run(['archive-session', '--repo-slug', 'repo-a', '--prd-slug', 'auth',
+    '--branch', 'main', '--session-id', 'sess-7', '--transcript', transcript, '--central', central, '--now', 'T2']));
+  assert.equal(res.transcriptArchived, true);
+  const meta = JSON.parse(run(['meta-read', '--repo-slug', 'repo-a', '--prd-slug', 'auth', '--central', central]));
+  assert.deepEqual(meta.meta.sessionIds, ['sess-7']);
+});
+
+test('reminder/active-prds require --repo-root and --branch; archive-session requires its keys', () => {
+  for (const cmd of ['reminder', 'active-prds']) {
+    const err = runFailing([cmd, '--repo-root', '/x']);
+    assert.notEqual(err.status, 0);
+    assert.match(err.stderr, /requires --repo-root and --branch/);
+  }
+  const err = runFailing(['archive-session', '--repo-slug', 'r']);
+  assert.notEqual(err.status, 0);
+  assert.match(err.stderr, /archive-session requires/);
+});

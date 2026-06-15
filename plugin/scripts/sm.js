@@ -4,10 +4,19 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 const core = require('./core');
 
 function defaultCentral() {
   return path.join(os.homedir(), '.claude', 'session-manager');
+}
+
+function gitRemoteUrl(repoRoot) {
+  try {
+    return execFileSync('git', ['-C', repoRoot, 'remote', 'get-url', 'origin'], { encoding: 'utf8' }).trim();
+  } catch {
+    return '';
+  }
 }
 
 function parseFlags(args) {
@@ -140,6 +149,45 @@ function main(argv) {
     case 'list-prds': {
       if (!flags['repo-root']) throw new Error('list-prds requires --repo-root');
       process.stdout.write(JSON.stringify(core.listPrds(flags['repo-root'])));
+      return;
+    }
+    case 'reminder': {
+      if (!flags['repo-root'] || !flags.branch) {
+        throw new Error('reminder requires --repo-root and --branch');
+      }
+      const centralRoot = flags.central || defaultCentral();
+      const repoSlug = flags['repo-slug'] || core.repoSlugFromRemote(gitRemoteUrl(flags['repo-root']), flags['repo-root']);
+      const prds = core.findActivePrds(centralRoot, repoSlug, flags.branch);
+      process.stdout.write(core.composeReminder(prds, flags.branch));
+      return;
+    }
+    case 'active-prds': {
+      if (!flags['repo-root'] || !flags.branch) {
+        throw new Error('active-prds requires --repo-root and --branch');
+      }
+      const centralRoot = flags.central || defaultCentral();
+      const repoSlug = flags['repo-slug'] || core.repoSlugFromRemote(gitRemoteUrl(flags['repo-root']), flags['repo-root']);
+      const prds = core.findActivePrds(centralRoot, repoSlug, flags.branch);
+      process.stdout.write(JSON.stringify({ repoSlug, branch: flags.branch, prds }));
+      return;
+    }
+    case 'archive-session': {
+      for (const f of ['repo-slug', 'prd-slug', 'branch', 'session-id']) {
+        if (!flags[f]) {
+          throw new Error('archive-session requires --repo-slug, --prd-slug, --branch, and --session-id');
+        }
+      }
+      const centralRoot = flags.central || defaultCentral();
+      const res = core.archiveSession({
+        centralRoot,
+        repoSlug: flags['repo-slug'],
+        prdId: flags['prd-slug'],
+        branch: flags.branch,
+        sessionId: flags['session-id'],
+        transcriptPath: flags.transcript,
+        now: flags.now,
+      });
+      process.stdout.write(JSON.stringify(res));
       return;
     }
     default:
