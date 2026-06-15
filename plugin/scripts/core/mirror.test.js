@@ -55,3 +55,32 @@ test('mirror rejects a branch containing ".." path segments', () => {
     /must not contain/,
   );
 });
+
+const { readMeta } = require('./meta');
+
+test('mirror writes meta.json with this branch task aggregate and updatedAt', () => {
+  const { repoRoot, centralRoot } = setup();
+  mirror({
+    repoRoot, prdSlug: 'auth', centralRoot, repoSlug: 'repo-a', branch: 'main',
+    title: 'Auth', status: 'active', now: '2026-06-15T00:00:00Z',
+  });
+  const meta = readMeta(centralPrdDir(centralRoot, 'repo-a', 'auth'));
+  assert.equal(meta.title, 'Auth');
+  assert.equal(meta.status, 'active');
+  assert.equal(meta.primaryRepo, 'repo-a');
+  assert.equal(meta.branchTasks.main.done, 1); // task-01 has [x], task-02 has [ ]
+  assert.equal(meta.branchTasks.main.total, 2);
+  assert.equal(meta.branchTasks.main.updatedAt, '2026-06-15T00:00:00Z');
+  assert.equal(meta.createdAt, '2026-06-15T00:00:00Z');
+});
+
+test('mirror preserves an existing title when none is passed and tracks two branches', () => {
+  const { repoRoot, centralRoot } = setup();
+  mirror({ repoRoot, prdSlug: 'auth', centralRoot, repoSlug: 'repo-a', branch: 'main', title: 'Auth', now: 'T1' });
+  mirror({ repoRoot, prdSlug: 'auth', centralRoot, repoSlug: 'repo-a', branch: 'feature/x', now: 'T2' });
+  const meta = readMeta(centralPrdDir(centralRoot, 'repo-a', 'auth'));
+  assert.equal(meta.title, 'Auth'); // preserved from first call
+  assert.equal(meta.createdAt, 'T1'); // set once
+  assert.equal(meta.updatedAt, 'T2');
+  assert.deepEqual(Object.keys(meta.branchTasks).sort(), ['feature/x', 'main']);
+});

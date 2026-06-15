@@ -5,6 +5,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { writeFileAtomic } = require('./atomic');
 const { prdDir, listTaskFiles } = require('./workingcopy');
+const { parseTasksDir } = require('./tasks');
+const meta = require('./meta');
 
 function centralPrdDir(centralRoot, repoSlug, prdId) {
   return path.join(centralRoot, 'repos', repoSlug, 'prds', prdId);
@@ -41,7 +43,7 @@ function snapshotPrd(centralPrd, content) {
   return { version, file, changed: true };
 }
 
-function mirror({ repoRoot, prdSlug, centralRoot, repoSlug, branch }) {
+function mirror({ repoRoot, prdSlug, centralRoot, repoSlug, branch, title, status, prdArtifact, sessionId, now }) {
   for (const [key, value] of Object.entries({ prdSlug, repoSlug, branch })) {
     if (/(^|[/\\])\.\.([/\\]|$)/.test(String(value))) {
       throw new Error(`${key} must not contain ".." path segments`);
@@ -75,12 +77,31 @@ function mirror({ repoRoot, prdSlug, centralRoot, repoSlug, branch }) {
     }
   }
 
+  // 3. Refresh central meta.json for this PRD (per-branch aggregate + enrichment).
+  const stamp = now || new Date().toISOString();
+  const parsed = parseTasksDir(workDir);
+  const tasks = parsed.files.flatMap((f) => f.items.map((it) => ({ text: it.text, done: it.done })));
+  let m = meta.readMeta(centralPrd);
+  m = meta.applyBranchUpdate(m, { branch, tasks, done: parsed.done, total: parsed.total, updatedAt: stamp });
+  m = meta.applyFields(m, {
+    title,
+    status,
+    primaryRepo: repoSlug,
+    prdArtifact,
+    sessionId,
+    createdAt: stamp, // applyFields only sets this if currently absent
+    updatedAt: stamp,
+    decisionCount: meta.countDecisions(centralPrd),
+  });
+  meta.writeMeta(centralPrd, m);
+
   return {
     prdVersion: prdResult ? prdResult.version : null,
     prdChanged: prdResult ? prdResult.changed : false,
     taskFiles,
     branch,
     centralPrd,
+    metaUpdated: true,
   };
 }
 
