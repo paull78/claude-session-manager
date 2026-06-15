@@ -109,6 +109,9 @@ function main(argv) {
       if (!flags['repo-slug'] || !flags['prd-slug']) {
         throw new Error('meta-set requires --repo-slug and --prd-slug');
       }
+      if (flags.status && !['active', 'completed'].includes(flags.status)) {
+        throw new Error(`meta-set --status must be 'active' or 'completed', got: ${flags.status}`);
+      }
       const centralRoot = flags.central || defaultCentral();
       const centralPrd = core.centralPrdDir(centralRoot, flags['repo-slug'], flags['prd-slug']);
       const now = flags.now || new Date().toISOString();

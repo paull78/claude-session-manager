@@ -53,7 +53,7 @@ For each section, **generalize** it (strip project-specific names/paths down to 
    ```bash
    node "$SM" mirror --repo-root "$ROOT" --prd-slug "$PRD_SLUG" --repo-slug "$REPO_SLUG" --branch "$BRANCH"
    ```
-3. Mark the PRD complete in the durable store (run this AFTER the mirror, since `mirror` does not pass `--status` and so will not overwrite the completed status):
+3. Mark the PRD complete in the durable store (run this AFTER the mirror — `mirror` only sets status when `--status` is explicitly passed, so it will never overwrite the completed status set here; `meta-set` is the sole completion authority):
    ```bash
    node "$SM" meta-set --repo-slug "$REPO_SLUG" --prd-slug "$PRD_SLUG" --status completed --completed-at "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
    ```

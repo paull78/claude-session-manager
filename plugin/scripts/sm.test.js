@@ -175,3 +175,26 @@ test('meta-read/meta-set/rebuild require --repo-slug and --prd-slug', () => {
     assert.match(err.stderr, /requires --repo-slug and --prd-slug/);
   }
 });
+
+test('meta-set rejects a status outside active/completed', () => {
+  const err = runFailing(['meta-set', '--repo-slug', 'repo-a', '--prd-slug', 'auth', '--status', 'done']);
+  assert.notEqual(err.status, 0);
+  assert.match(err.stderr, /must be 'active' or 'completed'/);
+});
+
+test('mirror without --status does not overwrite an existing completed status', () => {
+  const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-cli-keep-repo-'));
+  const central = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-cli-keep-central-'));
+  const dir = path.join(repoRoot, '.session-manager', 'auth');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'prd.md'), '# Auth\n');
+  fs.writeFileSync(path.join(dir, 'task-01-a.md'), '## Steps\n- [x] a\n');
+  // track → close ordering: mirror, complete, then a later mirror must not clobber
+  run(['mirror', '--repo-root', repoRoot, '--prd-slug', 'auth', '--repo-slug', 'repo-a', '--branch', 'main', '--central', central, '--title', 'Auth', '--status', 'active', '--now', 'T1']);
+  run(['meta-set', '--repo-slug', 'repo-a', '--prd-slug', 'auth', '--central', central, '--status', 'completed', '--completed-at', 'DONE', '--now', 'T2']);
+  run(['mirror', '--repo-root', repoRoot, '--prd-slug', 'auth', '--repo-slug', 'repo-a', '--branch', 'main', '--central', central, '--now', 'T3']);
+  const out = JSON.parse(run(['meta-read', '--repo-slug', 'repo-a', '--prd-slug', 'auth', '--central', central]));
+  assert.equal(out.meta.status, 'completed'); // not clobbered by the later mirror
+  assert.equal(out.meta.completedAt, 'DONE');
+  assert.equal(out.meta.updatedAt, 'T3'); // but updatedAt still advances
+});

@@ -44,7 +44,7 @@ Derive the **repo slug** (stable across parallel copies):
 node "$SM" mirror --repo-root "$ROOT" --prd-slug "$PRD_SLUG" --repo-slug "$REPO_SLUG" --branch "$BRANCH" --title "<PRD title>" --status active
 ```
 
-This first snapshot also creates the PRD's `meta.json` in the central store, with the title, `status: active`, and this branch's task counts (all unchecked at registration). Substitute `<PRD title>` with the actual human-readable PRD title (the one used to derive `$PRD_SLUG`).
+This first snapshot also creates the PRD's `meta.json` in the central store, with the title, `status: active`, and this branch's task counts (all unchecked at registration). Substitute `<PRD title>` with the actual human-readable PRD title (the one used to derive `$PRD_SLUG`). If the title contains a double quote, wrap the argument in single quotes instead (e.g. `--title 'Implement "smart" routing'`) so the shell does not split it.
 
 ## Confirm
 
