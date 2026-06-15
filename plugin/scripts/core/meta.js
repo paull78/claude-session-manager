@@ -96,10 +96,7 @@ function findBranchDirs(branchesRoot) {
       files.includes('checkpoint.md') ||
       files.includes('session-log.md') ||
       files.some((n) => TASK_FILE_RE.test(n));
-    if (isLeaf) {
-      if (rel) result.push(rel);
-      return;
-    }
+    if (isLeaf && rel) result.push(rel);
     for (const e of entries) {
       if (e.isDirectory()) walk(path.join(absDir, e.name), rel ? `${rel}/${e.name}` : e.name);
     }
@@ -118,7 +115,7 @@ function readSafe(file) {
 
 function decisionsInText(text) {
   let n = 0;
-  for (const m of text.matchAll(/<decisions>\n([\s\S]*?)\n<\/decisions>/g)) {
+  for (const m of text.matchAll(/<decisions>\r?\n([\s\S]*?)\r?\n<\/decisions>/g)) {
     for (const line of m[1].split('\n')) {
       if (/^-\s+\S/.test(line)) n++;
     }

@@ -60,7 +60,12 @@ function parseTasksDir(dir) {
   let done = 0;
   let total = 0;
   for (const name of taskNames) {
-    const content = fs.readFileSync(path.join(dir, name), 'utf8');
+    let content;
+    try {
+      content = fs.readFileSync(path.join(dir, name), 'utf8');
+    } catch {
+      continue;
+    }
     const parsed = parseTaskFile(content);
     files.push({ file: name, items: parsed.items, done: parsed.done, total: parsed.total });
     done += parsed.done;

@@ -28,6 +28,12 @@ test('readMeta returns a default when the file is absent', () => {
   assert.deepEqual(readMeta(dir), defaultMeta());
 });
 
+test('readMeta returns a default when the file is corrupt', () => {
+  const dir = tmp();
+  fs.writeFileSync(metaFilePath(dir), 'not json {{{{');
+  assert.deepEqual(readMeta(dir), defaultMeta());
+});
+
 test('writeMeta then readMeta round-trips and creates the dir', () => {
   const dir = path.join(tmp(), 'nested', 'prd');
   const m = { ...defaultMeta(), title: 'Auth' };
@@ -73,6 +79,13 @@ test('applyFields sets scalars, appends a new sessionId, and sets createdAt only
   assert.equal(m.status, 'completed');
 });
 
+test('applyFields sets decisionCount including zero', () => {
+  let m = applyFields(defaultMeta(), { decisionCount: 5 });
+  assert.equal(m.decisionCount, 5);
+  m = applyFields(m, { decisionCount: 0 });
+  assert.equal(m.decisionCount, 0);
+});
+
 test('rollup takes the max done/total across branches and lists them sorted', () => {
   let m = defaultMeta();
   m = applyBranchUpdate(m, { branch: 'main', tasks: [], done: 3, total: 12, updatedAt: 'T' });
@@ -113,6 +126,14 @@ test('findBranchDirs discovers leaf branch dirs including nested names', () => {
     findBranchDirs(path.join(centralPrd, 'branches')),
     ['feature/x', 'main'],
   );
+});
+
+test('findBranchDirs records a leaf branch that is also a parent of a nested branch', () => {
+  const root = tmp();
+  fs.mkdirSync(path.join(root, 'feature', 'x'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'feature', 'checkpoint.md'), 'checkpointed: T\n');
+  fs.writeFileSync(path.join(root, 'feature', 'x', 'checkpoint.md'), 'checkpointed: T\n');
+  assert.deepEqual(findBranchDirs(root), ['feature', 'feature/x']);
 });
 
 test('countDecisions sums decision bullets across checkpoint + session logs', () => {
