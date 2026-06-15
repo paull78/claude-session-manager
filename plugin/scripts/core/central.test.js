@@ -4,8 +4,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { repoSlugFromRemote, findActivePrds, composeReminder } = require('./central');
-const { writeMeta, defaultMeta, applyBranchUpdate } = require('./meta');
+const { repoSlugFromRemote, findActivePrds, composeReminder, archiveSession } = require('./central');
+const { writeMeta, defaultMeta, applyBranchUpdate, readMeta } = require('./meta');
 
 function tmp() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'sm-central-'));
@@ -51,9 +51,6 @@ test('composeReminder: empty, single, and multiple', () => {
   );
   assert.match(multi, /2 tracked PRDs on main: "A" 1\/2, "B" 0\/5\./);
 });
-
-const { archiveSession } = require('./central');
-const { readMeta } = require('./meta');
 
 test('archiveSession copies the transcript, appends a root session-log, and records the session id', () => {
   const central = tmp();
@@ -107,4 +104,28 @@ test('archiveSession rejects a path-unsafe sessionId', () => {
     () => archiveSession({ centralRoot: central, repoSlug: 'repo-a', prdId: 'auth', branch: 'main', sessionId: '../evil', transcriptPath: null }),
     /path-safe segment/,
   );
+});
+
+test('archiveSession rejects an empty sessionId', () => {
+  const central = tmp();
+  seedPrd(central, 'repo-a', 'auth', { title: 'Auth', branch: 'main' });
+  assert.throws(
+    () => archiveSession({ centralRoot: central, repoSlug: 'repo-a', prdId: 'auth', branch: 'main', sessionId: '', transcriptPath: null }),
+    /non-empty path-safe segment/,
+  );
+});
+
+test('findActivePrds skips a PRD dir with corrupt meta.json', () => {
+  const central = tmp();
+  seedPrd(central, 'repo-a', 'good', { title: 'Good', branch: 'main', done: 1, total: 2 });
+  const badPrd = path.join(central, 'repos', 'repo-a', 'prds', 'bad');
+  fs.mkdirSync(badPrd, { recursive: true });
+  fs.writeFileSync(path.join(badPrd, 'meta.json'), '{not json');
+  assert.deepEqual(findActivePrds(central, 'repo-a', 'main').map((p) => p.prdId), ['good']);
+});
+
+test('composeReminder strips newlines from a title to keep one line', () => {
+  const line = composeReminder([{ prdId: 'a', title: 'Multi\nLine', done: 1, total: 2 }], 'main');
+  assert.ok(!line.includes('\n'));
+  assert.match(line, /Tracking PRD "Multi Line" on main/);
 });

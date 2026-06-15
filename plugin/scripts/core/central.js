@@ -48,14 +48,20 @@ function findActivePrds(centralRoot, repoSlug, branch) {
   return out;
 }
 
+// Titles come from a PRD's "# Heading"; strip stray newlines so the reminder
+// stays a single line of injected context.
+function oneLine(title) {
+  return String(title).replace(/[\r\n]+/g, ' ').trim();
+}
+
 function composeReminder(prds, branch) {
   if (!prds || !prds.length) return '';
   if (prds.length === 1) {
     const p = prds[0];
-    return `[session-manager] Tracking PRD "${p.title}" on ${branch}: ${p.done}/${p.total} done. `
+    return `[session-manager] Tracking PRD "${oneLine(p.title)}" on ${branch}: ${p.done}/${p.total} done. `
       + 'Run /session-manager:save to checkpoint, /session-manager:close to finish.';
   }
-  const list = prds.map((p) => `"${p.title}" ${p.done}/${p.total}`).join(', ');
+  const list = prds.map((p) => `"${oneLine(p.title)}" ${p.done}/${p.total}`).join(', ');
   return `[session-manager] ${prds.length} tracked PRDs on ${branch}: ${list}. `
     + 'Run /session-manager:save to checkpoint.';
 }
@@ -63,8 +69,8 @@ function composeReminder(prds, branch) {
 function archiveSession({ centralRoot, repoSlug, prdId, branch, sessionId, transcriptPath, now }) {
   for (const [key, value] of Object.entries({ repoSlug, prdId, sessionId })) {
     const v = String(value);
-    if (v.includes('/') || v.includes('\\') || v === '..' || v === '.') {
-      throw new Error(`${key} must be a single path-safe segment`);
+    if (!v || v.includes('/') || v.includes('\\') || v === '..' || v === '.') {
+      throw new Error(`${key} must be a non-empty path-safe segment`);
     }
   }
   const centralPrd = path.join(centralRoot, 'repos', repoSlug, 'prds', prdId);
