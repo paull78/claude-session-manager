@@ -6,6 +6,10 @@ const os = require('node:os');
 const path = require('node:path');
 const core = require('./core');
 
+function defaultCentral() {
+  return path.join(os.homedir(), '.claude', 'session-manager');
+}
+
 function parseFlags(args) {
   const flags = {};
   const positional = [];
@@ -75,15 +79,59 @@ function main(argv) {
       if (!flags['repo-root'] || !flags['prd-slug'] || !flags['repo-slug'] || !flags.branch) {
         throw new Error('mirror requires --repo-root, --prd-slug, --repo-slug, and --branch');
       }
-      const centralRoot = flags.central || path.join(os.homedir(), '.claude', 'session-manager');
+      const centralRoot = flags.central || defaultCentral();
       const res = core.mirror({
         repoRoot: flags['repo-root'],
         prdSlug: flags['prd-slug'],
         centralRoot,
         repoSlug: flags['repo-slug'],
         branch: flags.branch,
+        title: flags.title,
+        status: flags.status,
+        prdArtifact: flags['prd-artifact'],
+        sessionId: flags['session-id'],
+        now: flags.now,
       });
       process.stdout.write(JSON.stringify(res));
+      return;
+    }
+    case 'meta-read': {
+      if (!flags['repo-slug'] || !flags['prd-slug']) {
+        throw new Error('meta-read requires --repo-slug and --prd-slug');
+      }
+      const centralRoot = flags.central || defaultCentral();
+      const centralPrd = core.centralPrdDir(centralRoot, flags['repo-slug'], flags['prd-slug']);
+      const meta = core.readMeta(centralPrd);
+      process.stdout.write(JSON.stringify({ meta, rollup: core.rollup(meta) }));
+      return;
+    }
+    case 'meta-set': {
+      if (!flags['repo-slug'] || !flags['prd-slug']) {
+        throw new Error('meta-set requires --repo-slug and --prd-slug');
+      }
+      const centralRoot = flags.central || defaultCentral();
+      const centralPrd = core.centralPrdDir(centralRoot, flags['repo-slug'], flags['prd-slug']);
+      const now = flags.now || new Date().toISOString();
+      let meta = core.readMeta(centralPrd);
+      meta = core.applyFields(meta, {
+        title: flags.title,
+        status: flags.status,
+        completedAt: flags['completed-at'],
+        updatedAt: now,
+      });
+      core.writeMeta(centralPrd, meta);
+      process.stdout.write(JSON.stringify({ success: true, status: meta.status }));
+      return;
+    }
+    case 'rebuild': {
+      if (!flags['repo-slug'] || !flags['prd-slug']) {
+        throw new Error('rebuild requires --repo-slug and --prd-slug');
+      }
+      const centralRoot = flags.central || defaultCentral();
+      const centralPrd = core.centralPrdDir(centralRoot, flags['repo-slug'], flags['prd-slug']);
+      const meta = core.rebuildMeta(centralPrd, { repoSlug: flags['repo-slug'] });
+      core.writeMeta(centralPrd, meta);
+      process.stdout.write(JSON.stringify({ success: true, meta, rollup: core.rollup(meta) }));
       return;
     }
     case 'list-prds': {

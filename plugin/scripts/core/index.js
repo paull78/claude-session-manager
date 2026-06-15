@@ -12,4 +12,5 @@ module.exports = {
   ...require('./workingcopy'),
   ...require('./gitignore'),
   ...require('./mirror'),
+  ...require('./meta'),
 };

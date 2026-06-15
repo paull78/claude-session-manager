@@ -123,3 +123,55 @@ test('list-prds without --repo-root errors descriptively', () => {
   assert.notEqual(status, 0);
   assert.match(stderr, /list-prds requires --repo-root/);
 });
+
+test('mirror CLI accepts enrichment flags and writes meta.json', () => {
+  const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-cli-meta-repo-'));
+  const central = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-cli-meta-central-'));
+  const dir = path.join(repoRoot, '.session-manager', 'auth');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'prd.md'), '# Auth\n');
+  fs.writeFileSync(path.join(dir, 'task-01-a.md'), '## Steps\n- [x] a\n- [ ] b\n');
+  run(['mirror', '--repo-root', repoRoot, '--prd-slug', 'auth', '--repo-slug', 'repo-a',
+    '--branch', 'main', '--central', central, '--title', 'Auth', '--status', 'active', '--now', 'T1']);
+  const out = JSON.parse(run(['meta-read', '--repo-slug', 'repo-a', '--prd-slug', 'auth', '--central', central]));
+  assert.equal(out.meta.title, 'Auth');
+  assert.equal(out.meta.branchTasks.main.total, 2);
+  assert.deepEqual(out.rollup, { done: 1, total: 2, branches: ['main'] });
+});
+
+test('meta-set transitions status to completed', () => {
+  const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-cli-ms-repo-'));
+  const central = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-cli-ms-central-'));
+  const dir = path.join(repoRoot, '.session-manager', 'auth');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'prd.md'), '# Auth\n');
+  run(['mirror', '--repo-root', repoRoot, '--prd-slug', 'auth', '--repo-slug', 'repo-a', '--branch', 'main', '--central', central, '--now', 'T1']);
+  run(['meta-set', '--repo-slug', 'repo-a', '--prd-slug', 'auth', '--central', central, '--status', 'completed', '--completed-at', 'DONE', '--now', 'T2']);
+  const out = JSON.parse(run(['meta-read', '--repo-slug', 'repo-a', '--prd-slug', 'auth', '--central', central]));
+  assert.equal(out.meta.status, 'completed');
+  assert.equal(out.meta.completedAt, 'DONE');
+});
+
+test('rebuild reconstructs meta from the central store', () => {
+  const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-cli-rb-repo-'));
+  const central = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-cli-rb-central-'));
+  const dir = path.join(repoRoot, '.session-manager', 'auth');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'prd.md'), '# Auth\n');
+  fs.writeFileSync(path.join(dir, 'task-01-a.md'), '## Steps\n- [x] a\n- [ ] b\n');
+  run(['mirror', '--repo-root', repoRoot, '--prd-slug', 'auth', '--repo-slug', 'repo-a', '--branch', 'main', '--central', central, '--now', 'T1']);
+  const centralPrd = path.join(central, 'repos', 'repo-a', 'prds', 'auth');
+  fs.rmSync(path.join(centralPrd, 'meta.json'));
+  const out = JSON.parse(run(['rebuild', '--repo-slug', 'repo-a', '--prd-slug', 'auth', '--central', central]));
+  assert.equal(out.success, true);
+  assert.equal(out.meta.branchTasks.main.total, 2);
+  assert.equal(out.meta.title, 'Auth');
+});
+
+test('meta-read/meta-set/rebuild require --repo-slug and --prd-slug', () => {
+  for (const cmd of ['meta-read', 'meta-set', 'rebuild']) {
+    const err = runFailing([cmd, '--repo-slug', 'repo-a']);
+    assert.notEqual(err.status, 0);
+    assert.match(err.stderr, /requires --repo-slug and --prd-slug/);
+  }
+});
