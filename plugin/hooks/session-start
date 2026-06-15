@@ -29,7 +29,9 @@ if [ -n "${SM_CENTRAL:-}" ]; then
 fi
 
 # One tested CLI call; tolerate any failure (never block the session).
-LINE="$(node "${PLUGIN_ROOT}/scripts/sm.js" reminder --repo-root "$ROOT" --branch "$BRANCH" "${CENTRAL_ARG[@]}" 2>/dev/null || true)"
+# Expand CENTRAL_ARG with the bash-3.2-safe empty-array guard (macOS default bash
+# errors on "${arr[@]}" when the array is empty under `set -u`).
+LINE="$(node "${PLUGIN_ROOT}/scripts/sm.js" reminder --repo-root "$ROOT" --branch "$BRANCH" ${CENTRAL_ARG[@]+"${CENTRAL_ARG[@]}"} 2>/dev/null || true)"
 
 emit_context "$LINE"
 exit 0

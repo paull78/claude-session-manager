@@ -15,6 +15,8 @@ const core = require('./core');
 
 function readStdin() {
   try {
+    // No piped payload (e.g. run manually from a terminal) → don't block on fd 0.
+    if (process.stdin.isTTY) return '';
     return fs.readFileSync(0, 'utf8');
   } catch {
     return '';
