@@ -79,3 +79,67 @@ test('rollup takes the max done/total across branches and lists them sorted', ()
   m = applyBranchUpdate(m, { branch: 'feature/x', tasks: [], done: 5, total: 12, updatedAt: 'T' });
   assert.deepEqual(rollup(m), { done: 5, total: 12, branches: ['feature/x', 'main'] });
 });
+
+const { countDecisions, rebuildMeta, findBranchDirs } = require('./meta');
+
+function seedCentral() {
+  const centralPrd = tmp();
+  // prd snapshot
+  fs.mkdirSync(path.join(centralPrd, 'prd'), { recursive: true });
+  fs.writeFileSync(path.join(centralPrd, 'prd', 'v1.md'), '# Auth System\n\nbody\n');
+  fs.writeFileSync(path.join(centralPrd, 'prd', 'v2.md'), '# Auth System\n\nmore\n');
+  // main branch: 1/2 done, a session log with 2 decisions, a checkpoint with 1 decision
+  const main = path.join(centralPrd, 'branches', 'main');
+  fs.mkdirSync(main, { recursive: true });
+  fs.writeFileSync(path.join(main, 'task-01-a.md'), '## Steps\n- [x] a\n- [ ] b\n');
+  fs.writeFileSync(path.join(main, 'session-log.md'),
+    '## Session 1 — 2026-06-10T00:00:00Z\n\n<decisions>\n- chose X\n- chose Y\n</decisions>\n\n---\n');
+  fs.writeFileSync(path.join(main, 'checkpoint.md'),
+    'checkpointed: 2026-06-12T00:00:00Z\n\n<decisions>\n- chose Z\n</decisions>\n');
+  // nested branch: feature/x with 2/2 done
+  const feat = path.join(centralPrd, 'branches', 'feature', 'x');
+  fs.mkdirSync(feat, { recursive: true });
+  fs.writeFileSync(path.join(feat, 'task-01-a.md'), '## Steps\n- [x] a\n- [x] b\n');
+  fs.writeFileSync(path.join(feat, 'checkpoint.md'), 'checkpointed: 2026-06-14T00:00:00Z\n');
+  // transcripts → sessionIds
+  fs.mkdirSync(path.join(centralPrd, 'transcripts'), { recursive: true });
+  fs.writeFileSync(path.join(centralPrd, 'transcripts', 'sess-1.jsonl'), '{}\n');
+  return centralPrd;
+}
+
+test('findBranchDirs discovers leaf branch dirs including nested names', () => {
+  const centralPrd = seedCentral();
+  assert.deepEqual(
+    findBranchDirs(path.join(centralPrd, 'branches')),
+    ['feature/x', 'main'],
+  );
+});
+
+test('countDecisions sums decision bullets across checkpoint + session logs', () => {
+  const centralPrd = seedCentral();
+  assert.equal(countDecisions(centralPrd), 3); // 2 in log + 1 in checkpoint
+});
+
+test('rebuildMeta reconstructs branchTasks, title, counts, sessionIds, and dates', () => {
+  const centralPrd = seedCentral();
+  const m = rebuildMeta(centralPrd, { repoSlug: 'repo-a' });
+  assert.equal(m.title, 'Auth System');
+  assert.equal(m.primaryRepo, 'repo-a');
+  assert.equal(m.decisionCount, 3);
+  assert.deepEqual(m.sessionIds, ['sess-1']);
+  assert.equal(m.branchTasks.main.done, 1);
+  assert.equal(m.branchTasks.main.total, 2);
+  assert.deepEqual(m.branchTasks.main.tasks, [{ text: 'a', done: true }, { text: 'b', done: false }]);
+  assert.equal(m.branchTasks['feature/x'].done, 2);
+  assert.equal(m.branchTasks.main.updatedAt, '2026-06-12T00:00:00Z'); // checkpoint date (no later log)
+  assert.equal(m.createdAt, '2026-06-10T00:00:00Z'); // earliest date seen
+  assert.equal(m.updatedAt, '2026-06-14T00:00:00Z'); // latest date seen
+});
+
+test('rebuildMeta preserves status and completedAt from an existing meta', () => {
+  const centralPrd = seedCentral();
+  writeMeta(centralPrd, { ...defaultMeta(), status: 'completed', completedAt: 'DONE' });
+  const m = rebuildMeta(centralPrd, { repoSlug: 'repo-a' });
+  assert.equal(m.status, 'completed');
+  assert.equal(m.completedAt, 'DONE');
+});
