@@ -49,8 +49,14 @@ For each section, **generalize** it (strip project-specific names/paths down to 
 ## Index, mark complete, mirror
 
 1. Add an entry to `~/.claude/session-manager/knowledge-index.json` (an object `{ "schemaVersion": 1, "entries": [...] }`; create it if absent). Each entry: `{ "project": "<$PRD_SLUG>", "repo": "<$REPO_SLUG>", "completedAt": "<ISO>", "summary": "<one line>", "tags": [...], "takeawayPath": "<$PRD_DIR/takeaway.md>" }`. Extract 5–15 tags from the takeaway.
-2. Mark the PRD complete: write `$PRD_DIR/.status` containing the single word `completed`. (Formal status lives in `meta.json` from a later step.)
-3. Mirror: `node "$SM" mirror --repo-root "$ROOT" --prd-slug "$PRD_SLUG" --repo-slug "$REPO_SLUG" --branch "$BRANCH"`.
+2. Mirror the final state:
+   ```bash
+   node "$SM" mirror --repo-root "$ROOT" --prd-slug "$PRD_SLUG" --repo-slug "$REPO_SLUG" --branch "$BRANCH"
+   ```
+3. Mark the PRD complete in the durable store (run this AFTER the mirror, since `mirror` does not pass `--status` and so will not overwrite the completed status):
+   ```bash
+   node "$SM" meta-set --repo-slug "$REPO_SLUG" --prd-slug "$PRD_SLUG" --status completed --completed-at "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+   ```
 
 ## Confirm
 

@@ -41,8 +41,10 @@ Derive the **repo slug** (stable across parallel copies):
 ## Register
 
 ```bash
-node "$SM" mirror --repo-root "$ROOT" --prd-slug "$PRD_SLUG" --repo-slug "$REPO_SLUG" --branch "$BRANCH"
+node "$SM" mirror --repo-root "$ROOT" --prd-slug "$PRD_SLUG" --repo-slug "$REPO_SLUG" --branch "$BRANCH" --title "<PRD title>" --status active
 ```
+
+This first snapshot also creates the PRD's `meta.json` in the central store, with the title, `status: active`, and this branch's task counts (all unchecked at registration). Substitute `<PRD title>` with the actual human-readable PRD title (the one used to derive `$PRD_SLUG`).
 
 ## Confirm
 

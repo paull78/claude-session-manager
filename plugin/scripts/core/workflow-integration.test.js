@@ -50,4 +50,19 @@ test('full track/save workflow lands correct state in the central store', () => 
   assert.equal(bundle.checkpoint.nextAction, 'add test');
   assert.deepEqual(bundle.checkpoint.decisions, ['JWT over sessions']);
   assert.equal(bundle.validity, 'fresh');
+
+  // 6. meta.json is live after the flow
+  const centralPrd = core.centralPrdDir(centralRoot, repoSlug, slug);
+  const meta = core.readMeta(centralPrd);
+  assert.ok(meta.branchTasks[branch], 'branch is tracked in meta');
+  assert.equal(meta.branchTasks[branch].done, 1);
+  assert.equal(meta.branchTasks[branch].total, 3);
+  const r = core.rollup(meta);
+  assert.equal(r.done, 1);
+  assert.equal(r.total, 3);
+
+  // 7. rebuild reproduces the same per-branch totals from the central store
+  const rebuilt = core.rebuildMeta(centralPrd, { repoSlug });
+  assert.equal(rebuilt.branchTasks[branch].total, meta.branchTasks[branch].total);
+  assert.equal(rebuilt.branchTasks[branch].done, meta.branchTasks[branch].done);
 });
