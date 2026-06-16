@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * Launcher for the claude-session-manager web dashboard.
+ * Launcher for the session-manager web dashboard.
  * Starts the server on a random available port and opens the browser.
  *
  * Usage:
@@ -20,7 +20,7 @@ const { startServer } = require(serverPath);
 startServer(port).then(({ server, port: assignedPort }) => {
   const url = `http://127.0.0.1:${assignedPort}`;
 
-  console.log(`\n  claude-session-manager dashboard`);
+  console.log(`\n  session-manager dashboard`);
   console.log(`  ${url}\n`);
   console.log(`  Press Ctrl+C to stop\n`);
 

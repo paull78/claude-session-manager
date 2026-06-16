@@ -1,7 +1,7 @@
 {
-  "name": "claude-session-manager",
-  "version": "1.2.2",
-  "description": "Track and resume parallel development sessions across repo copies",
+  "name": "session-manager",
+  "version": "2.0.0",
+  "description": "Track PRDs and task progress across parallel copies of the same repo",
   "author": { "name": "paull78" },
   "homepage": "https://github.com/paull78/claude-session-manager"
 }

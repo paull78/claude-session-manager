@@ -20,7 +20,7 @@ You are setting up the claude-session-manager plugin for the user. This creates 
    "When you start a session on a branch where you've worked before, how should Claude handle it?"
    - **Ask first (Recommended)**: Claude shows a quick summary and asks if you want to resume — set `resumeMode` to `"ask"`
    - **Auto-load context**: Claude automatically loads the full resume briefing — set `resumeMode` to `"auto"`
-   - **Do nothing**: No auto-resume; you run `/claude-session-manager:resume` when you want context — set `resumeMode` to `"manual"`
+   - **Do nothing**: No auto-resume; you run `/session-manager:resume` when you want context — set `resumeMode` to `"manual"`
 
 6. **Create the config**: Write `~/.claude/session-manager/config.json` with this structure:
    ```json
@@ -42,4 +42,4 @@ You are setting up the claude-session-manager plugin for the user. This creates 
    - `~/.claude/session-manager/repos/{slug}/projects/`
    - `~/.claude/session-manager/repos/{slug}/briefings/`
 
-8. **Confirm**: Tell the user setup is complete and that session tracking is now active. Mention they can run `/claude-session-manager:dashboard` to see status.
+8. **Confirm**: Tell the user setup is complete and that session tracking is now active. Mention they can run `/session-manager:dashboard` to see status.

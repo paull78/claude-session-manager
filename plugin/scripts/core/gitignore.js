@@ -5,8 +5,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { writeFileAtomic } = require('./atomic');
 
-const BEGIN = '# >>> claude-session-manager >>>';
-const END = '# <<< claude-session-manager <<<';
+const BEGIN = '# >>> session-manager >>>';
+const END = '# <<< session-manager <<<';
 
 function ensureIgnored(repoRoot, entry = '.session-manager/') {
   const file = path.join(repoRoot, '.gitignore');
