@@ -6,8 +6,9 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { execSync } = require('child_process');
+const core = require('../scripts/core');
 
-const DATA_DIR = path.join(os.homedir(), '.claude', 'session-manager');
+const DATA_DIR = process.env.SM_CENTRAL || path.join(os.homedir(), '.claude', 'session-manager');
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -315,6 +316,32 @@ function handleProjects(req, res) {
   }
 }
 
+function handlePrds(_req, res) {
+  try {
+    const prds = core.listAllPrds(DATA_DIR).map((p) => ({
+      ...p,
+      repoDisplay: repoDisplayName(p.repoSlug),
+    }));
+    sendJSON(res, 200, prds);
+  } catch (err) {
+    sendJSON(res, 500, { error: err.message });
+  }
+}
+
+function handlePrdDetail(_req, res, repoSlug, prdId) {
+  try {
+    const detail = core.readPrdDetail(DATA_DIR, repoSlug, prdId);
+    if (!detail) {
+      sendJSON(res, 404, { error: 'PRD not found' });
+      return;
+    }
+    detail.repoDisplay = repoDisplayName(repoSlug);
+    sendJSON(res, 200, detail);
+  } catch (err) {
+    sendJSON(res, 500, { error: err.message });
+  }
+}
+
 function handleSessions(req, res) {
   try {
     const repoSlugs = listRepoSlugs();
@@ -490,6 +517,9 @@ async function handleRequest(req, res) {
     if (method === 'GET' && pathname === '/api/projects') {
       return handleProjects(req, res);
     }
+    if (method === 'GET' && pathname === '/api/prds') {
+      return handlePrds(req, res);
+    }
     if (method === 'GET' && pathname === '/api/sessions') {
       return handleSessions(req, res);
     }
@@ -518,6 +548,12 @@ async function handleRequest(req, res) {
     const gitInfoMatch = pathname.match(/^\/api\/git-info\/([^/]+)$/);
     if (method === 'GET' && gitInfoMatch) {
       return handleGitInfo(req, res, gitInfoMatch[1]);
+    }
+
+    // GET /api/prds/:repoSlug/:prdId
+    const prdDetailMatch = pathname.match(/^\/api\/prds\/([^/]+)\/([^/]+)$/);
+    if (method === 'GET' && prdDetailMatch) {
+      return handlePrdDetail(req, res, decodeURIComponent(prdDetailMatch[1]), decodeURIComponent(prdDetailMatch[2]));
     }
 
     // 404

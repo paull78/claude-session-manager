@@ -14,4 +14,5 @@ module.exports = {
   ...require('./mirror'),
   ...require('./meta'),
   ...require('./central'),
+  ...require('./dashboard'),
 };
