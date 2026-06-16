@@ -2,6 +2,8 @@
 
 A [Claude Code](https://docs.anthropic.com/en/docs/claude-code) plugin that tracks **PRDs and task progress across parallel copies of the same repo** — showing completed steps per branch, capturing the decisions behind each PRD, and never losing a session.
 
+![The PRDs dashboard — every tracked PRD with its roll-up progress, status, and branches](docs/images/dashboard-prds.png)
+
 ## The Problem
 
 You work across multiple copies of one repository (e.g. `my-app`, `my-app-2`, `my-app-3`), each on a different branch, each advancing the same plan differently. The hard parts:
@@ -134,6 +136,10 @@ npx session-manager-dashboard
 ```
 
 A local, zero-dependency, dark-theme web app (localhost only). The **PRDs** tab lists every tracked PRD with its roll-up progress; expanding a PRD shows **each branch's checklist with completed steps marked**, the captured decisions, and the PRD document. (Overview / Sessions / Knowledge tabs remain for legacy session data and the takeaway index.)
+
+Expanding a PRD shows the same plan advancing differently on each parallel copy — here `feature/sso` is 1/4 while `main` is 3/4 — with completed steps struck through, the decisions captured along the way, and the PRD document:
+
+![Expanded PRD detail — per-branch checklists with completed steps marked, decisions, and the PRD document](docs/images/dashboard-prd-detail.png)
 
 ## Storage
 
