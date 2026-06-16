@@ -1378,13 +1378,13 @@ input[type="checkbox"] {
   // --- Init ---
   function init() {
     const hash = window.location.hash.replace('#', '') || 'overview';
-    const valid = ['overview', 'projects', 'sessions', 'knowledge'];
+    const valid = ['overview', 'prds', 'sessions', 'knowledge'];
     switchTab(valid.includes(hash) ? hash : 'overview');
   }
 
   window.addEventListener('hashchange', function() {
     const hash = window.location.hash.replace('#', '') || 'overview';
-    const valid = ['overview', 'projects', 'sessions', 'knowledge'];
+    const valid = ['overview', 'prds', 'sessions', 'knowledge'];
     if (valid.includes(hash)) switchTab(hash);
   });
 
