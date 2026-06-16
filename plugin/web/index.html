@@ -968,7 +968,8 @@ input[type="checkbox"] {
     }
 
     filtered.forEach((p, i) => {
-      const statusCls = (p.status || 'active').toLowerCase();
+      const rawStatus = (p.status || 'active').toLowerCase();
+      const statusCls = ['active', 'completed'].includes(rawStatus) ? rawStatus : 'active';
       const branchBadges = (p.branches || []).map((b) => '<span class="badge branch">' + esc(b) + '</span> ').join('') || '—';
       html += '<tr class="expandable" data-prd-idx="' + i + '" data-repo="' + esc(p.repoSlug) + '" data-prd="' + esc(p.prdId) + '">'
         + '<td>' + esc(p.title) + '</td>'
