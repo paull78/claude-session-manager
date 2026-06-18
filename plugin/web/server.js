@@ -30,6 +30,23 @@ function safeStat(filePath) {
   }
 }
 
+// Reject a URL path segment that could escape the data dir (separators / traversal).
+function safeSegment(s) {
+  return typeof s === 'string' && s.length > 0
+    && !s.includes('/') && !s.includes('\\') && s !== '..' && s !== '.';
+}
+
+// Decode a URL path segment; return null if it is malformed or unsafe.
+function decodeSegment(s) {
+  let decoded;
+  try {
+    decoded = decodeURIComponent(s);
+  } catch {
+    return null;
+  }
+  return safeSegment(decoded) ? decoded : null;
+}
+
 function sendJSON(res, statusCode, data) {
   const body = JSON.stringify(data);
   res.writeHead(statusCode, {
@@ -530,6 +547,9 @@ async function handleRequest(req, res) {
     // DELETE /api/sessions/:slug/:id
     const deleteMatch = pathname.match(/^\/api\/sessions\/([^/]+)\/([^/]+)$/);
     if (method === 'DELETE' && deleteMatch) {
+      if (!safeSegment(deleteMatch[1]) || !safeSegment(deleteMatch[2])) {
+        return sendJSON(res, 400, { error: 'Invalid path segment' });
+      }
       return handleDeleteSession(req, res, deleteMatch[1], deleteMatch[2]);
     }
 
@@ -541,19 +561,30 @@ async function handleRequest(req, res) {
     // GET /api/takeaway/:repoSlug/:projectSlug
     const takeawayMatch = pathname.match(/^\/api\/takeaway\/([^/]+)\/([^/]+)$/);
     if (method === 'GET' && takeawayMatch) {
+      if (!safeSegment(takeawayMatch[1]) || !safeSegment(takeawayMatch[2])) {
+        return sendJSON(res, 400, { error: 'Invalid path segment' });
+      }
       return handleTakeaway(req, res, takeawayMatch[1], takeawayMatch[2]);
     }
 
     // GET /api/git-info/:slug
     const gitInfoMatch = pathname.match(/^\/api\/git-info\/([^/]+)$/);
     if (method === 'GET' && gitInfoMatch) {
+      if (!safeSegment(gitInfoMatch[1])) {
+        return sendJSON(res, 400, { error: 'Invalid path segment' });
+      }
       return handleGitInfo(req, res, gitInfoMatch[1]);
     }
 
     // GET /api/prds/:repoSlug/:prdId
     const prdDetailMatch = pathname.match(/^\/api\/prds\/([^/]+)\/([^/]+)$/);
     if (method === 'GET' && prdDetailMatch) {
-      return handlePrdDetail(req, res, decodeURIComponent(prdDetailMatch[1]), decodeURIComponent(prdDetailMatch[2]));
+      const repoSlug = decodeSegment(prdDetailMatch[1]);
+      const prdId = decodeSegment(prdDetailMatch[2]);
+      if (repoSlug === null || prdId === null) {
+        return sendJSON(res, 400, { error: 'Invalid path segment' });
+      }
+      return handlePrdDetail(req, res, repoSlug, prdId);
     }
 
     // 404
