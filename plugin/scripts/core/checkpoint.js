@@ -88,6 +88,42 @@ function parseCheckpoint(content) {
   return { data, sections, prdFiles };
 }
 
+// Pull every decision bullet out of all <decisions> blocks in a piece of text
+// (a checkpoint has one block; a session-log has one per rotated session).
+function extractAllDecisions(text) {
+  const out = [];
+  for (const m of text.matchAll(/<decisions>\r?\n([\s\S]*?)\r?\n<\/decisions>/g)) {
+    for (const line of m[1].split('\n')) {
+      const t = line.replace(/^-\s+/, '').trim();
+      if (t) out.push(t);
+    }
+  }
+  return out;
+}
+
+// Accumulated decisions for a PRD working/branch dir: the rotated history in
+// session-log.md (oldest first) followed by the current checkpoint.md, deduped
+// first-seen. This is the "accumulated decisions" the resume bundle + dashboard need.
+function collectDecisions(dir) {
+  const seen = new Set();
+  const out = [];
+  for (const fname of ['session-log.md', 'checkpoint.md']) {
+    let text;
+    try {
+      text = fs.readFileSync(path.join(dir, fname), 'utf8');
+    } catch {
+      continue;
+    }
+    for (const d of extractAllDecisions(text)) {
+      if (!seen.has(d)) {
+        seen.add(d);
+        out.push(d);
+      }
+    }
+  }
+  return out;
+}
+
 function writeCheckpoint(dir, input) {
   const checkpointPath = path.join(dir, 'checkpoint.md');
   if (fs.existsSync(checkpointPath)) {
@@ -107,4 +143,12 @@ function writeCheckpoint(dir, input) {
   return { success: true, file: checkpointPath };
 }
 
-module.exports = { composeCheckpoint, parseCheckpoint, writeCheckpoint, PROSE, LISTS };
+module.exports = {
+  composeCheckpoint,
+  parseCheckpoint,
+  writeCheckpoint,
+  extractAllDecisions,
+  collectDecisions,
+  PROSE,
+  LISTS,
+};

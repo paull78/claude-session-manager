@@ -4,7 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { readMeta, rollup } = require('./meta');
-const { parseCheckpoint } = require('./checkpoint');
+const { collectDecisions } = require('./checkpoint');
 
 function reposRoot(centralRoot) {
   return path.join(centralRoot, 'repos');
@@ -79,24 +79,13 @@ function latestPrdMarkdown(centralPrd) {
   }
 }
 
-// Decisions captured across all branch checkpoints, deduped, first-seen order.
+// Decisions captured across all branches — from each branch's checkpoint AND its
+// rotated session-log history — deduped, first-seen order.
 function aggregateDecisions(centralPrd, branches) {
   const seen = new Set();
   const decisions = [];
   for (const branch of branches) {
-    let content;
-    try {
-      content = fs.readFileSync(path.join(centralPrd, 'branches', branch, 'checkpoint.md'), 'utf8');
-    } catch {
-      continue;
-    }
-    let parsed;
-    try {
-      parsed = parseCheckpoint(content);
-    } catch {
-      continue;
-    }
-    for (const d of parsed.sections.decisions || []) {
+    for (const d of collectDecisions(path.join(centralPrd, 'branches', branch))) {
       if (!seen.has(d)) {
         seen.add(d);
         decisions.push(d);

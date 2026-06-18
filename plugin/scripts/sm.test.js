@@ -260,3 +260,16 @@ test('reminder/active-prds require --repo-root and --branch; archive-session req
   assert.notEqual(err.status, 0);
   assert.match(err.stderr, /archive-session requires/);
 });
+
+test('repo-slug falls back to a slugified basename when there is no git remote', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'My Cool App-'));
+  // no git repo here → gitRemoteUrl returns '' → basename slugified
+  const out = run(['repo-slug', '--repo-root', dir]);
+  assert.match(out, /^my-cool-app/); // mkdtemp suffixes random chars after the slug
+});
+
+test('repo-slug without --repo-root errors descriptively', () => {
+  const err = runFailing(['repo-slug']);
+  assert.notEqual(err.status, 0);
+  assert.match(err.stderr, /repo-slug requires --repo-root/);
+});

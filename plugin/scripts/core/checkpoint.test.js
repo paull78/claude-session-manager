@@ -54,3 +54,28 @@ test('composeCheckpoint strips leading "- " from list items to avoid double-bull
   const { sections } = parseCheckpoint(md);
   assert.deepEqual(sections.decisions, ['foo']);
 });
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { collectDecisions, extractAllDecisions } = require('./checkpoint');
+
+test('extractAllDecisions pulls bullets from every <decisions> block (CRLF-tolerant)', () => {
+  const text = '<decisions>\n- a\n- b\n</decisions>\nmiddle\n<decisions>\r\n- c\r\n</decisions>\n';
+  assert.deepEqual(extractAllDecisions(text), ['a', 'b', 'c']);
+});
+
+test('collectDecisions merges session-log history then checkpoint, deduped first-seen', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-cd-'));
+  fs.writeFileSync(path.join(dir, 'session-log.md'),
+    '## Session 1 — T1\n\n<decisions>\n- chose X\n- shared\n</decisions>\n\n---\n');
+  fs.writeFileSync(path.join(dir, 'checkpoint.md'),
+    'checkpointed: T2\n\n<decisions>\n- shared\n- chose Y\n</decisions>\n');
+  // session-log decisions first (history), then current checkpoint's new one; "shared" not duplicated
+  assert.deepEqual(collectDecisions(dir), ['chose X', 'shared', 'chose Y']);
+});
+
+test('collectDecisions tolerates a dir with neither file', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-cd-empty-'));
+  assert.deepEqual(collectDecisions(dir), []);
+});

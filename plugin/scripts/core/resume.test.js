@@ -54,3 +54,23 @@ test('readResumeContext bundles progress, checkpoint sections, and validity', ()
   assert.equal(bundle.validity, 'fresh');
   assert.equal(bundle.validityDetails.checkpointBranch, 'main');
 });
+
+test('readResumeContext includes decisions accumulated across sessions, not just the latest', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-resume-acc-'));
+  fs.writeFileSync(path.join(dir, 'task-01.md'), '## Steps\n- [x] a\n');
+  // First checkpoint with an early decision...
+  writeCheckpoint(dir, {
+    branch: 'main', lastCommit: 'c1', uncommittedChanges: false, checkpointed: '2026-06-13T09:00:00Z',
+    prdFiles: ['prd.md'], context: 'c', currentState: 's', nextAction: 'n', keyFiles: '- f',
+    decisions: ['early decision'], blockers: [], notes: [],
+  });
+  // ...second checkpoint rotates the first into session-log and sets a current decision.
+  writeCheckpoint(dir, {
+    branch: 'main', lastCommit: 'c2', uncommittedChanges: false, checkpointed: '2026-06-13T10:00:00Z',
+    prdFiles: ['prd.md'], context: 'c', currentState: 's', nextAction: 'n', keyFiles: '- f',
+    decisions: ['current decision'], blockers: [], notes: [],
+  });
+  const bundle = readResumeContext(dir, { currentBranch: 'main', now: new Date('2026-06-13T11:00:00Z') });
+  assert.deepEqual(bundle.checkpoint.decisions, ['current decision']); // latest only
+  assert.deepEqual(bundle.accumulatedDecisions, ['early decision', 'current decision']); // both
+});

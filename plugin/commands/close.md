@@ -10,13 +10,10 @@ description: Complete a tracked PRD — generate a takeaway (patterns, lessons, 
 SM="${CLAUDE_PLUGIN_ROOT}/scripts/sm.js"
 ROOT="$(git rev-parse --show-toplevel)"
 BRANCH="$(git -C "$ROOT" rev-parse --abbrev-ref HEAD)"
-REMOTE="$(git -C "$ROOT" remote get-url origin 2>/dev/null || true)"
+REPO_SLUG="$(node "$SM" repo-slug --repo-root "$ROOT")"
 ```
 
-Derive the **repo slug** (stable across parallel copies):
-- If `$REMOTE` is non-empty, take its last path segment without `.git` as the repo name.
-- Otherwise use the basename of `$ROOT`.
-- `REPO_SLUG="$(node "$SM" slugify "<repo-name>")"`.
+`repo-slug` derives the **copy-stable** slug (git remote's last path segment without `.git`, else the repo basename, slugified) — the same derivation the hooks use, so parallel copies of one repo resolve to a single tracked PRD. Do not derive it any other way.
 
 ## Find the active PRD
 

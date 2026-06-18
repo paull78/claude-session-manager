@@ -151,6 +151,13 @@ function main(argv) {
       process.stdout.write(JSON.stringify(core.listPrds(flags['repo-root'])));
       return;
     }
+    case 'repo-slug': {
+      if (!flags['repo-root']) throw new Error('repo-slug requires --repo-root');
+      // Canonical, copy-stable derivation: git remote's last path segment (without
+      // .git), else the repo dir basename, slugified. Commands and hooks all use this.
+      process.stdout.write(core.repoSlugFromRemote(gitRemoteUrl(flags['repo-root']), flags['repo-root']));
+      return;
+    }
     case 'reminder': {
       if (!flags['repo-root'] || !flags.branch) {
         throw new Error('reminder requires --repo-root and --branch');

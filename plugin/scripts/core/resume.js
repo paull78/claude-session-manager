@@ -3,7 +3,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { parseCheckpoint } = require('./checkpoint');
+const { parseCheckpoint, collectDecisions } = require('./checkpoint');
 const { parseTasksDir } = require('./tasks');
 
 function computeValidity(checkpointData, opts) {
@@ -32,6 +32,9 @@ function readResumeContext(dir, opts) {
     progress: { done: tasks.done, total: tasks.total,
       percent: tasks.total ? Math.round((tasks.done / tasks.total) * 100) : 0 },
     checkpoint: cp.sections,
+    // Decisions accumulated across all sessions (rotated session-log history +
+    // the current checkpoint), not just the latest checkpoint's.
+    accumulatedDecisions: collectDecisions(dir),
     prdFiles: cp.prdFiles,
     validity,
     validityDetails: { checkpointBranch: cp.data.branch || null, currentBranch: opts.currentBranch || null },
