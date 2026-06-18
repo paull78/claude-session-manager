@@ -51,6 +51,12 @@ function main() {
   const central = process.env.SM_CENTRAL || path.join(os.homedir(), '.claude', 'session-manager');
   for (const p of core.findActivePrds(central, repoSlug, branch)) {
     try {
+      // If this copy still has the PRD's working dir, mirror it first so any boxes
+      // ticked this session survive in the durable store even without an explicit /save.
+      const workDir = core.prdDir(root, p.prdId);
+      if (fs.existsSync(workDir)) {
+        core.mirror({ repoRoot: root, prdSlug: p.prdId, centralRoot: central, repoSlug, branch, sessionId });
+      }
       core.archiveSession({
         centralRoot: central,
         repoSlug,
