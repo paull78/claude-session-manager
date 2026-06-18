@@ -273,3 +273,14 @@ test('repo-slug without --repo-root errors descriptively', () => {
   assert.notEqual(err.status, 0);
   assert.match(err.stderr, /repo-slug requires --repo-root/);
 });
+
+test('set-task --done accepts truthy variants and rejects garbage', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-cli-done-'));
+  const file = path.join(dir, 'task-01.md');
+  fs.writeFileSync(file, '## Steps\n- [ ] a\n');
+  run(['set-task', '--file', file, '--index', '0', '--done', '1']); // truthy variant
+  assert.match(fs.readFileSync(file, 'utf8'), /- \[x\] a/);
+  const err = runFailing(['set-task', '--file', file, '--index', '0', '--done', 'maybe']);
+  assert.notEqual(err.status, 0);
+  assert.match(err.stderr, /--done must be true or false/);
+});

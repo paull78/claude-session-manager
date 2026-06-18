@@ -59,7 +59,7 @@ Review the conversation since the last checkpoint and distill, concisely and spe
 ## Write the checkpoint
 
 ```bash
-LAST_COMMIT="$(git -C "$ROOT" log -1 --format=%s 2>/dev/null)"
+LAST_COMMIT="$(git -C "$ROOT" log -1 --format=%H 2>/dev/null)"
 UNCOMMITTED="$(test -n "$(git -C "$ROOT" status --porcelain)" && echo true || echo false)"
 ```
 

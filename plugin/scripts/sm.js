@@ -11,6 +11,13 @@ function defaultCentral() {
   return path.join(os.homedir(), '.claude', 'session-manager');
 }
 
+function parseBoolFlag(name, v) {
+  const s = String(v).toLowerCase();
+  if (['true', '1', 'yes', 'y'].includes(s)) return true;
+  if (['false', '0', 'no', 'n'].includes(s)) return false;
+  throw new Error(`${name} must be true or false, got: ${v}`);
+}
+
 function gitRemoteUrl(repoRoot) {
   try {
     return execFileSync('git', ['-C', repoRoot, 'remote', 'get-url', 'origin'], { encoding: 'utf8' }).trim();
@@ -49,7 +56,7 @@ function main(argv) {
         throw new Error('set-task requires --file, --index, and --done');
       }
       const content = fs.readFileSync(flags.file, 'utf8');
-      const updated = core.setTaskInContent(content, Number(flags.index), flags.done === 'true');
+      const updated = core.setTaskInContent(content, Number(flags.index), parseBoolFlag('--done', flags.done));
       core.writeFileAtomic(flags.file, updated);
       process.stdout.write(JSON.stringify({ success: true, file: flags.file }));
       return;

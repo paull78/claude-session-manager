@@ -44,3 +44,11 @@ test('treats a pre-existing manual ignore as satisfied', () => {
   const res = ensureIgnored(r, '.session-manager/');
   assert.equal(res.changed, false);
 });
+
+test('ensureIgnored treats existing variant forms as already-ignored (no duplicate block)', () => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-gi-var-'));
+  fs.writeFileSync(path.join(repo, '.gitignore'), 'node_modules\n/.session-manager\n');
+  const res = ensureIgnored(repo, '.session-manager/');
+  assert.equal(res.changed, false);
+  assert.ok(!fs.readFileSync(path.join(repo, '.gitignore'), 'utf8').includes('>>> session-manager'));
+});

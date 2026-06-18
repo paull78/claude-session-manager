@@ -78,6 +78,9 @@ function mirror({ repoRoot, prdSlug, centralRoot, repoSlug, branch, title, statu
   }
 
   // 3. Refresh central meta.json for this PRD (per-branch aggregate + enrichment).
+  // Note: this read-modify-write is not guarded against a concurrent writer (e.g. a
+  // save racing the SessionEnd backstop). Each write is atomic, but a same-branch
+  // race could drop one update's sessionIds/updatedAt. `rebuild` is the recovery path.
   const stamp = now || new Date().toISOString();
   const parsed = parseTasksDir(workDir);
   const tasks = parsed.files.flatMap((f) => f.items.map((it) => ({ text: it.text, done: it.done })));
