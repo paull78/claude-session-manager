@@ -1,43 +1,52 @@
 ---
-description: Resume a previous session with full context. Generates a briefing from session history, git state, and plan files.
+description: Resume work on a tracked PRD — rebuild context from the latest checkpoint, with a freshness and branch-drift check.
 ---
 
-# Resume Session
+# Resume a PRD
 
-You are helping the user resume work from a previous Claude Code session. This command can be invoked explicitly by the user, or the `resuming-a-session` skill may guide you here when the SessionStart hook detects prior work.
+## Setup
 
-## Context
+```bash
+SM="${CLAUDE_PLUGIN_ROOT}/scripts/sm.js"
+ROOT="$(git rev-parse --show-toplevel)"
+BRANCH="$(git -C "$ROOT" rev-parse --abbrev-ref HEAD)"
+```
 
-The plugin has three resume modes (configured via `resumeMode` in `~/.claude/session-manager/config.json`):
-- `"ask"` (default) — The SessionStart hook shows a summary and asks before loading. If the user agrees, you end up here.
-- `"auto"` — The hook tells you to read the briefing directly. You may already have context.
-- `"manual"` — The hook says nothing. The user runs this command explicitly when they want context.
+## Find the active PRD
 
-Regardless of mode, this command always generates a full briefing.
+```bash
+node "$SM" list-prds --repo-root "$ROOT"
+```
 
-## Steps
+Pick the PRD: the one named in the argument, the only one, or ask if several. Then set:
 
-1. **Identify current context**: Read the current repo path (CWD) and git branch (`git rev-parse --abbrev-ref HEAD`).
+```bash
+# Set PRD_SLUG to the slug you chose from the list-prds JSON array above:
+PRD_SLUG="<chosen slug>"
+PRD_DIR="$ROOT/.session-manager/$PRD_SLUG"
+```
 
-2. **Find session data**: Look at `~/.claude/session-manager/config.json` to find the repo slug for this directory. Then scan `~/.claude/session-manager/repos/{slug}/sessions/` for session JSON files matching the current branch. Sort by `startedAt` descending.
+## Load context
 
-3. **Check for existing briefing**: Read `~/.claude/session-manager/repos/{slug}/briefings/latest.md` if it exists. If it's recent (generated within the last session), present it directly.
+```bash
+node "$SM" resume-context --dir "$PRD_DIR" --branch "$BRANCH"
+```
 
-4. **Generate fresh briefing if needed**: If no briefing exists or it's stale, gather context:
-   - Read the most recent session JSON files (last 2-3 sessions on this branch)
-   - Read any linked plan file (from session's `planFile` field)
-   - Read task files from `~/.claude/tasks/{taskSessionId}/` if referenced
-   - Run `git log --oneline -20` and `git diff --stat` for current state
-   - Run `git status --short` for uncommitted changes
+If this errors with "No checkpoint.md", there is no checkpoint yet — tell the user they can start working and run the `save` command. Stop.
 
-5. **Present the briefing** with these sections:
-   - **Current State**: repo, branch, last commit, uncommitted changes
-   - **Project Context**: what is being built (from project JSON if exists, or inferred from plan/commits)
-   - **Progress**: tasks done vs pending, plan status
-   - **Key Decisions**: from session notes and extracted decisions
-   - **Blockers**: anything noted
-   - **Next Steps**: what to work on next
+Parse the JSON: `progress {done,total,percent}`, `checkpoint {context,currentState,nextAction,keyFiles,decisions,blockers,notes}`, `validity`, `validityDetails`, `prdFiles`.
 
-6. **Save the briefing**: Write it to `~/.claude/session-manager/repos/{slug}/briefings/latest.md` so the SessionStart hook can reference it in future sessions.
+## Check validity
 
-7. **Ask**: "Would you like to continue from where the last session left off?"
+- `fresh` → proceed.
+- `stale` → note that the checkpoint is old, then proceed.
+- `drifted` → warn: the checkpoint was on `validityDetails.checkpointBranch`, you're on `$BRANCH`. Ask whether to switch branches or continue, and wait for the answer.
+
+## Present and hand off
+
+Show a concise summary:
+- **Status:** `<done>/<total>` (`<percent>`%) on `$BRANCH`
+- **Last context, decisions, blockers** — from the checkpoint
+- **Start with:** the first action from `nextAction`
+
+Then read `prd.md` and the relevant task file(s) for detail, and wait for the user's go-ahead before resuming work.

@@ -522,20 +522,35 @@ input[type="checkbox"] {
   overflow-x: auto;
   border-radius: 8px;
 }
+
+  .prd-progress { position: relative; height: 18px; background: var(--border, #e5e7eb); border-radius: 9px; overflow: hidden; min-width: 90px; }
+  .prd-progress-fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--success, #16a34a); }
+  .prd-progress-label { position: absolute; left: 0; right: 0; text-align: center; font-size: 11px; line-height: 18px; color: var(--text, #111); }
+  .branch-block { margin: 10px 0; }
+  .branch-head { margin-bottom: 4px; }
+  .branch-count { color: var(--muted, #6b7280); font-size: 12px; }
+  .checklist { list-style: none; margin: 4px 0 0; padding: 0; }
+  .checklist .task { padding: 2px 0; color: var(--text, #111); }
+  .checklist .task .task-box { display: inline-block; width: 1.2em; color: var(--muted, #6b7280); }
+  .checklist .task.done { color: var(--muted, #6b7280); text-decoration: line-through; }
+  .checklist .task.done .task-box { color: var(--success, #16a34a); }
+  .decision-list { margin: 4px 0 0; padding-left: 18px; }
+  .decision-list li { padding: 2px 0; }
+  .prd-doc { background: var(--bg, #f6f8fa); border: 1px solid var(--border, #e5e7eb); border-radius: 6px; padding: 12px; overflow: auto; max-height: 360px; white-space: pre-wrap; font-size: 12px; line-height: 1.5; }
 </style>
 </head>
 <body>
 
 <header>
   <div class="container">
-    <h1><span>&gt;</span> claude-session-manager</h1>
+    <h1><span>&gt;</span> session-manager</h1>
   </div>
 </header>
 
 <nav aria-label="Main navigation">
   <div class="container">
     <button class="nav-tab active" data-tab="overview" aria-label="Overview tab" aria-selected="true" role="tab">Overview</button>
-    <button class="nav-tab" data-tab="projects" aria-label="Projects tab" aria-selected="false" role="tab">Projects</button>
+    <button class="nav-tab" data-tab="prds" aria-label="PRDs tab" aria-selected="false" role="tab">PRDs</button>
     <button class="nav-tab" data-tab="sessions" aria-label="Sessions tab" aria-selected="false" role="tab">Sessions</button>
     <button class="nav-tab" data-tab="knowledge" aria-label="Knowledge tab" aria-selected="false" role="tab">Knowledge</button>
   </div>
@@ -547,8 +562,8 @@ input[type="checkbox"] {
     <div class="loading">Loading...</div>
   </section>
 
-  <!-- Projects -->
-  <section id="tab-projects" class="tab-content" role="tabpanel" aria-label="Projects">
+  <!-- PRDs -->
+  <section id="tab-prds" class="tab-content" role="tabpanel" aria-label="PRDs">
     <div class="loading">Loading...</div>
   </section>
 
@@ -601,16 +616,19 @@ input[type="checkbox"] {
 
   // --- State ---
   let overviewData = null;
-  let projectsData = null;
   let sessionsData = null;
   let knowledgeData = null;
   let configData = null;
   let selectedSessions = new Set(); // "slug/id"
   let overviewInterval = null;
-  let projectsSort = { col: 'updatedAt', dir: 'desc' };
   let sessionsLoaded = false;
-  let projectsLoaded = false;
   let knowledgeLoaded = false;
+
+  // --- PRDs ---
+  let prdsLoaded = false;
+  let prdsData = null;
+  let prdsFilterStatus = 'all';
+  const prdDetailCache = {};
   let pendingDeleteCallback = null;
 
   // --- Helpers ---
@@ -690,7 +708,7 @@ input[type="checkbox"] {
 
     // Load data for tab
     if (name === 'overview') loadOverview();
-    if (name === 'projects' && !projectsLoaded) loadProjects();
+    if (name === 'prds' && !prdsLoaded) loadPrds();
     if (name === 'sessions' && !sessionsLoaded) loadSessions();
     if (name === 'knowledge' && !knowledgeLoaded) loadKnowledge();
 
@@ -756,157 +774,131 @@ input[type="checkbox"] {
     el.innerHTML = html;
   }
 
-  // --- Projects ---
-  let projectsFilterStatus = 'all';
-  let projectsFilterRepo = 'all';
-
-  async function loadProjects() {
-    const el = document.getElementById('tab-projects');
+  async function loadPrds() {
+    const el = document.getElementById('tab-prds');
     try {
-      const [projects, config] = await Promise.all([
-        apiFetch('/api/projects'),
-        configData ? Promise.resolve(configData) : apiFetch('/api/config')
-      ]);
-      projectsData = projects;
-      configData = config;
-      projectsLoaded = true;
-      renderProjects(el);
+      prdsData = await apiFetch('/api/prds');
+      prdsLoaded = true;
+      renderPrds(el);
     } catch (e) {
-      el.innerHTML = '<div class="error-msg">Failed to load projects: ' + esc(e.message) + '</div>';
+      el.innerHTML = '<div class="error-msg">Failed to load PRDs: ' + esc(e.message) + '</div>';
     }
   }
 
-  function renderProjects(el) {
-    let data = projectsData || [];
+  function prdProgressBar(done, total) {
+    const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+    return '<div class="prd-progress" title="' + done + '/' + total + ' done">'
+      + '<div class="prd-progress-fill" style="width:' + pct + '%"></div>'
+      + '<span class="prd-progress-label">' + done + '/' + total + '</span></div>';
+  }
 
-    // Collect repos/groups for filter
-    const repos = [...new Set(data.map(p => p.repo).filter(Boolean))].sort();
-    const groups = [...new Set(data.map(p => p.group).filter(Boolean))].sort();
-    const repoDisplayMap = {};
-    data.forEach(p => { if (p.repo) repoDisplayMap[p.repo] = p.repoDisplay || p.repo; });
-
+  function renderPrds(el) {
+    const data = prdsData || [];
     let html = '<div class="filter-bar">';
-    html += `<select id="proj-status-filter" aria-label="Filter by status">
-      <option value="all">All Statuses</option>
-      <option value="active"${projectsFilterStatus==='active'?' selected':''}>Active</option>
-      <option value="paused"${projectsFilterStatus==='paused'?' selected':''}>Paused</option>
-      <option value="completed"${projectsFilterStatus==='completed'?' selected':''}>Completed</option>
-      <option value="abandoned"${projectsFilterStatus==='abandoned'?' selected':''}>Abandoned</option>
-    </select>`;
-    html += `<select id="proj-repo-filter" aria-label="Filter by repo or group">
-      <option value="all">All Repos</option>`;
-    repos.forEach(r => {
-      html += `<option value="repo:${esc(r)}"${projectsFilterRepo==='repo:'+r?' selected':''}>${esc(repoDisplayMap[r] || r)}</option>`;
-    });
-    groups.forEach(g => {
-      html += `<option value="group:${esc(g)}"${projectsFilterRepo==='group:'+g?' selected':''}>[group] ${esc(g)}</option>`;
-    });
-    html += '</select></div>';
+    html += '<select id="prd-status-filter" aria-label="Filter PRDs by status">'
+      + '<option value="all">All Statuses</option>'
+      + '<option value="active"' + (prdsFilterStatus === 'active' ? ' selected' : '') + '>Active</option>'
+      + '<option value="completed"' + (prdsFilterStatus === 'completed' ? ' selected' : '') + '>Completed</option>'
+      + '</select></div>';
 
-    // Filter
-    let filtered = data;
-    if (projectsFilterStatus !== 'all') {
-      filtered = filtered.filter(p => p.status === projectsFilterStatus);
-    }
-    if (projectsFilterRepo !== 'all') {
-      if (projectsFilterRepo.startsWith('repo:')) {
-        const rv = projectsFilterRepo.slice(5);
-        filtered = filtered.filter(p => p.repo === rv);
-      } else if (projectsFilterRepo.startsWith('group:')) {
-        const gv = projectsFilterRepo.slice(6);
-        filtered = filtered.filter(p => p.group === gv);
-      }
-    }
+    const filtered = prdsFilterStatus === 'all' ? data : data.filter((p) => p.status === prdsFilterStatus);
 
-    // Sort
-    filtered.sort((a, b) => {
-      let av = a[projectsSort.col], bv = b[projectsSort.col];
-      if (av == null) av = '';
-      if (bv == null) bv = '';
-      if (typeof av === 'string') av = av.toLowerCase();
-      if (typeof bv === 'string') bv = bv.toLowerCase();
-      if (av < bv) return projectsSort.dir === 'asc' ? -1 : 1;
-      if (av > bv) return projectsSort.dir === 'asc' ? 1 : -1;
-      return 0;
-    });
-
-    html += '<div class="table-wrap"><table><thead><tr>';
-    const cols = [
-      { key: 'title', label: 'Project', sortable: true },
-      { key: 'repo', label: 'Repo', sortable: true },
-      { key: 'status', label: 'Status', sortable: true },
-      { key: 'sessionCount', label: 'Sessions', sortable: true },
-      { key: 'createdAt', label: 'Period', sortable: true },
-      { key: 'hasTakeaway', label: 'Takeaway', sortable: true },
-    ];
-    cols.forEach(c => {
-      const sorted = projectsSort.col === c.key;
-      const cls = c.sortable ? 'sortable' + (sorted ? ' sorted-' + projectsSort.dir : '') : '';
-      html += `<th class="${cls}" data-sort="${c.key}">${c.label}</th>`;
-    });
-    html += '</tr></thead><tbody>';
+    html += '<div class="table-wrap"><table><thead><tr>'
+      + '<th>PRD</th><th>Repo</th><th>Status</th><th>Progress</th><th>Branches</th><th>Updated</th>'
+      + '</tr></thead><tbody>';
 
     if (filtered.length === 0) {
-      html += '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:24px;">No projects found.</td></tr>';
+      html += '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:24px;">No tracked PRDs yet. Run <code>/session-manager:track</code> to start one.</td></tr>';
     }
+
     filtered.forEach((p, i) => {
-      const statusCls = (p.status || 'active').toLowerCase();
-      const period = formatDate(p.createdAt) + ' \u2013 ' + (p.completedAt ? formatDate(p.completedAt) : '');
-      const takeaway = p.hasTakeaway
-        ? `<a href="#" class="view-takeaway" data-repo="${esc(p.repo)}" data-project="${esc(p.slug)}" data-title="${esc(p.title || p.slug)}" style="color:var(--accent);text-decoration:none;cursor:pointer" title="View takeaway">\u2713</a>`
-        : '\u2014';
-      html += `<tr class="expandable" data-proj-idx="${i}">
-        <td>${esc(p.title || p.slug)}</td>
-        <td><span class="badge repo">${esc(p.repoDisplay || p.repo || '')}</span></td>
-        <td><span class="status-badge ${statusCls}">${esc(p.status || 'active')}</span></td>
-        <td>${p.sessionCount || 0}</td>
-        <td>${period}</td>
-        <td style="text-align:center">${takeaway}</td>
-      </tr>
-      <tr class="expand-row" id="proj-expand-${i}" style="display:none">
-        <td colspan="6">
-          ${p.description ? '<div class="detail-label">Description</div><div class="detail-text">' + esc(p.description) + '</div>' : ''}
-          ${(p.branches && p.branches.length) ? '<div class="detail-label">Branches</div><div class="detail-text">' + p.branches.map(b => '<span class="badge branch">' + esc(b) + '</span> ').join('') + '</div>' : ''}
-        </td>
-      </tr>`;
+      const rawStatus = (p.status || 'active').toLowerCase();
+      const statusCls = ['active', 'completed'].includes(rawStatus) ? rawStatus : 'active';
+      const branchBadges = (p.branches || []).map((b) => '<span class="badge branch">' + esc(b) + '</span> ').join('') || '—';
+      html += '<tr class="expandable" data-prd-idx="' + i + '" data-repo="' + esc(p.repoSlug) + '" data-prd="' + esc(p.prdId) + '">'
+        + '<td>' + esc(p.title) + '</td>'
+        + '<td><span class="badge repo">' + esc(p.repoDisplay || p.repoSlug) + '</span></td>'
+        + '<td><span class="status-badge ' + statusCls + '">' + esc(p.status || 'active') + '</span></td>'
+        + '<td>' + prdProgressBar(p.done, p.total) + '</td>'
+        + '<td>' + branchBadges + '</td>'
+        + '<td>' + (p.updatedAt ? timeAgo(p.updatedAt) : '—') + '</td>'
+        + '</tr>'
+        + '<tr class="expand-row" id="prd-expand-' + i + '" style="display:none"><td colspan="6">'
+        + '<div class="prd-detail" id="prd-detail-' + i + '"><div class="loading">Loading…</div></div>'
+        + '</td></tr>';
     });
     html += '</tbody></table></div>';
     el.innerHTML = html;
 
-    // Bind events
-    document.getElementById('proj-status-filter').addEventListener('change', function() {
-      projectsFilterStatus = this.value;
-      renderProjects(el);
-    });
-    document.getElementById('proj-repo-filter').addEventListener('change', function() {
-      projectsFilterRepo = this.value;
-      renderProjects(el);
+    document.getElementById('prd-status-filter').addEventListener('change', function () {
+      prdsFilterStatus = this.value;
+      renderPrds(el);
     });
 
-    // Sort
-    el.querySelectorAll('th.sortable').forEach(th => {
-      th.addEventListener('click', function() {
-        const key = this.dataset.sort;
-        if (projectsSort.col === key) {
-          projectsSort.dir = projectsSort.dir === 'asc' ? 'desc' : 'asc';
-        } else {
-          projectsSort.col = key;
-          projectsSort.dir = 'asc';
-        }
-        renderProjects(el);
-      });
-    });
-
-    // Expand rows
-    el.querySelectorAll('tr.expandable').forEach(row => {
-      row.addEventListener('click', function() {
-        const idx = this.dataset.projIdx;
-        const expandRow = document.getElementById('proj-expand-' + idx);
+    el.querySelectorAll('tr.expandable').forEach((row) => {
+      row.addEventListener('click', function () {
+        const idx = this.dataset.prdIdx;
+        const expandRow = document.getElementById('prd-expand-' + idx);
         const visible = expandRow.style.display !== 'none';
         expandRow.style.display = visible ? 'none' : 'table-row';
         this.classList.toggle('expanded', !visible);
+        if (!visible) loadPrdDetail(this.dataset.repo, this.dataset.prd, idx);
       });
     });
+  }
+
+  async function loadPrdDetail(repoSlug, prdId, idx) {
+    const target = document.getElementById('prd-detail-' + idx);
+    if (!target) return;
+    const key = repoSlug + '/' + prdId;
+    try {
+      if (!prdDetailCache[key]) {
+        prdDetailCache[key] = await apiFetch('/api/prds/' + encodeURIComponent(repoSlug) + '/' + encodeURIComponent(prdId));
+      }
+      target.innerHTML = renderPrdDetail(prdDetailCache[key]);
+    } catch (e) {
+      target.innerHTML = '<div class="error-msg">Failed to load PRD detail: ' + esc(e.message) + '</div>';
+    }
+  }
+
+  function renderPrdDetail(d) {
+    let html = '';
+
+    html += '<div class="detail-label">Progress by branch</div>';
+    if (!d.branches || d.branches.length === 0) {
+      html += '<div class="detail-text">No task checklists recorded yet.</div>';
+    } else {
+      d.branches.forEach((b) => {
+        html += '<div class="branch-block">';
+        html += '<div class="branch-head"><span class="badge branch">' + esc(b.branch) + '</span> '
+          + '<span class="branch-count">' + b.done + '/' + b.total + '</span></div>';
+        if (b.tasks && b.tasks.length) {
+          html += '<ul class="checklist">';
+          b.tasks.forEach((t) => {
+            html += '<li class="task' + (t.done ? ' done' : '') + '">'
+              + '<span class="task-box">' + (t.done ? '✓' : '□') + '</span> '
+              + esc(t.text) + '</li>';
+          });
+          html += '</ul>';
+        } else {
+          html += '<div class="detail-text">No parseable tasks.</div>';
+        }
+        html += '</div>';
+      });
+    }
+
+    if (d.decisions && d.decisions.length) {
+      html += '<div class="detail-label">Decisions</div><ul class="decision-list">';
+      d.decisions.forEach((dec) => { html += '<li>' + esc(dec) + '</li>'; });
+      html += '</ul>';
+    }
+
+    if (d.prdMarkdown) {
+      html += '<div class="detail-label">PRD document</div>';
+      html += '<pre class="prd-doc">' + esc(d.prdMarkdown) + '</pre>';
+    }
+
+    return html;
   }
 
   // --- Sessions ---
@@ -1231,13 +1223,13 @@ input[type="checkbox"] {
   // --- Init ---
   function init() {
     const hash = window.location.hash.replace('#', '') || 'overview';
-    const valid = ['overview', 'projects', 'sessions', 'knowledge'];
+    const valid = ['overview', 'prds', 'sessions', 'knowledge'];
     switchTab(valid.includes(hash) ? hash : 'overview');
   }
 
   window.addEventListener('hashchange', function() {
     const hash = window.location.hash.replace('#', '') || 'overview';
-    const valid = ['overview', 'projects', 'sessions', 'knowledge'];
+    const valid = ['overview', 'prds', 'sessions', 'knowledge'];
     if (valid.includes(hash)) switchTab(hash);
   });
 

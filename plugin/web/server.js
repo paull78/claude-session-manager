@@ -6,8 +6,9 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { execSync } = require('child_process');
+const core = require('../scripts/core');
 
-const DATA_DIR = path.join(os.homedir(), '.claude', 'session-manager');
+const DATA_DIR = process.env.SM_CENTRAL || path.join(os.homedir(), '.claude', 'session-manager');
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -27,6 +28,23 @@ function safeStat(filePath) {
   } catch {
     return null;
   }
+}
+
+// Reject a URL path segment that could escape the data dir (separators / traversal).
+function safeSegment(s) {
+  return typeof s === 'string' && s.length > 0
+    && !s.includes('/') && !s.includes('\\') && s !== '..' && s !== '.';
+}
+
+// Decode a URL path segment; return null if it is malformed or unsafe.
+function decodeSegment(s) {
+  let decoded;
+  try {
+    decoded = decodeURIComponent(s);
+  } catch {
+    return null;
+  }
+  return safeSegment(decoded) ? decoded : null;
 }
 
 function sendJSON(res, statusCode, data) {
@@ -315,6 +333,32 @@ function handleProjects(req, res) {
   }
 }
 
+function handlePrds(_req, res) {
+  try {
+    const prds = core.listAllPrds(DATA_DIR).map((p) => ({
+      ...p,
+      repoDisplay: repoDisplayName(p.repoSlug),
+    }));
+    sendJSON(res, 200, prds);
+  } catch (err) {
+    sendJSON(res, 500, { error: err.message });
+  }
+}
+
+function handlePrdDetail(_req, res, repoSlug, prdId) {
+  try {
+    const detail = core.readPrdDetail(DATA_DIR, repoSlug, prdId);
+    if (!detail) {
+      sendJSON(res, 404, { error: 'PRD not found' });
+      return;
+    }
+    detail.repoDisplay = repoDisplayName(repoSlug);
+    sendJSON(res, 200, detail);
+  } catch (err) {
+    sendJSON(res, 500, { error: err.message });
+  }
+}
+
 function handleSessions(req, res) {
   try {
     const repoSlugs = listRepoSlugs();
@@ -490,6 +534,9 @@ async function handleRequest(req, res) {
     if (method === 'GET' && pathname === '/api/projects') {
       return handleProjects(req, res);
     }
+    if (method === 'GET' && pathname === '/api/prds') {
+      return handlePrds(req, res);
+    }
     if (method === 'GET' && pathname === '/api/sessions') {
       return handleSessions(req, res);
     }
@@ -500,6 +547,9 @@ async function handleRequest(req, res) {
     // DELETE /api/sessions/:slug/:id
     const deleteMatch = pathname.match(/^\/api\/sessions\/([^/]+)\/([^/]+)$/);
     if (method === 'DELETE' && deleteMatch) {
+      if (!safeSegment(deleteMatch[1]) || !safeSegment(deleteMatch[2])) {
+        return sendJSON(res, 400, { error: 'Invalid path segment' });
+      }
       return handleDeleteSession(req, res, deleteMatch[1], deleteMatch[2]);
     }
 
@@ -511,13 +561,30 @@ async function handleRequest(req, res) {
     // GET /api/takeaway/:repoSlug/:projectSlug
     const takeawayMatch = pathname.match(/^\/api\/takeaway\/([^/]+)\/([^/]+)$/);
     if (method === 'GET' && takeawayMatch) {
+      if (!safeSegment(takeawayMatch[1]) || !safeSegment(takeawayMatch[2])) {
+        return sendJSON(res, 400, { error: 'Invalid path segment' });
+      }
       return handleTakeaway(req, res, takeawayMatch[1], takeawayMatch[2]);
     }
 
     // GET /api/git-info/:slug
     const gitInfoMatch = pathname.match(/^\/api\/git-info\/([^/]+)$/);
     if (method === 'GET' && gitInfoMatch) {
+      if (!safeSegment(gitInfoMatch[1])) {
+        return sendJSON(res, 400, { error: 'Invalid path segment' });
+      }
       return handleGitInfo(req, res, gitInfoMatch[1]);
+    }
+
+    // GET /api/prds/:repoSlug/:prdId
+    const prdDetailMatch = pathname.match(/^\/api\/prds\/([^/]+)\/([^/]+)$/);
+    if (method === 'GET' && prdDetailMatch) {
+      const repoSlug = decodeSegment(prdDetailMatch[1]);
+      const prdId = decodeSegment(prdDetailMatch[2]);
+      if (repoSlug === null || prdId === null) {
+        return sendJSON(res, 400, { error: 'Invalid path segment' });
+      }
+      return handlePrdDetail(req, res, repoSlug, prdId);
     }
 
     // 404

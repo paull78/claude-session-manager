@@ -1,326 +1,190 @@
-# claude-session-manager
+# session-manager
 
-A [Claude Code](https://docs.anthropic.com/en/docs/claude-code) plugin that tracks parallel development work across repo copies, preserves project history, and builds a unified knowledge base from your sessions.
+A [Claude Code](https://docs.anthropic.com/en/docs/claude-code) plugin that tracks **PRDs and task progress across parallel copies of the same repo** — showing completed steps per branch, capturing the decisions behind each PRD, and never losing a session.
+
+![The PRDs dashboard — every tracked PRD with its roll-up progress, status, and branches](docs/images/dashboard-prds.png)
 
 ## The Problem
 
-Claude Code can resume individual sessions, but if you work across multiple copies of a repository (e.g., `my-app`, `my-app-2`, `my-app-3`) — each on a different branch — the bigger challenges remain:
+You work across multiple copies of one repository (e.g. `my-app`, `my-app-2`, `my-app-3`), each on a different branch, each advancing the same plan differently. The hard parts:
 
-- **No big picture**: There's no way to see what's happening across all your repos and branches at a glance. Which copy has what in-flight? What's blocked?
-- **Lost project history**: Once a feature is merged and the branch deleted, the reasoning, decisions, and false starts that shaped it are gone forever.
-- **Forgotten lessons**: Patterns you discovered and mistakes you made in one project never surface when you start the next one. Every project starts from zero institutional knowledge.
+- **No shared picture of the work.** Which copy has finished which tasks? A PRD's checklist lives in throwaway markdown that diverges per copy and gets deleted with the branch.
+- **Lost reasoning.** The decisions that shaped a PRD vanish once the branch is merged.
+- **Forgotten lessons.** Patterns and mistakes from one project never resurface in the next.
+- **Fragile state.** A forgotten checkpoint shouldn't mean a lost session.
 
-**claude-session-manager** solves all of this.
+**session-manager** makes the PRD the tracked unit of work: author it, check off tasks as you go on each branch, save restore points with the decisions that led there, and see it all — completed steps marked — in a dashboard that aggregates across copies.
+
+## How it works
+
+The model is **explicit and command-driven** — you choose when state is saved — with an automatic **safety net** so a forgotten checkpoint never loses a session. All tracked state is **human-readable markdown written only through a tested CLI core** (no SQLite, no bespoke database).
+
+```
+CURATION — commands you drive
+  /session-manager:track    author a PRD + task files, register it
+  /session-manager:save     checkpoint: tick tasks, capture decisions, restore point
+  /session-manager:resume   rebuild context from the latest checkpoint
+  /session-manager:close    finalize: takeaway → CLAUDE.md / memory / knowledge index
+
+PRESERVATION — hooks (automatic, lossless)
+  SessionStart  one-line reminder of the PRD tracked on this repo + branch
+  SessionEnd    archive the transcript + record the session, even with no save
+
+RELIABILITY — a tested, zero-dependency CLI core
+  The sole writer and parser of every structured file: atomic writes,
+  append-only session logs, a rebuildable meta.json. The LLM composes
+  semantic content; the CLI owns formatting and parsing.
+```
 
 ## Installation
 
 ### Prerequisites
 
-- [Claude Code](https://docs.anthropic.com/en/docs/claude-code) CLI installed and working
-- Node.js (v18+) — required for the extraction hooks
-- Git
+- [Claude Code](https://docs.anthropic.com/en/docs/claude-code) CLI
+- Node.js (v18+) and Git
+
+> **v2.0.0 namespace change:** commands are now `/session-manager:*` (previously `/claude-session-manager:*`).
 
 ### Option A: Install via `/plugin` (recommended)
 
 1. Run `/plugin` in any Claude Code session
-2. Select **"Add marketplace"**
-3. Enter the repo: `paull78/claude-session-manager`
-4. Once added, select the plugin to install and enable it
-5. Restart Claude Code (or run `/clear`)
+2. Select **"Add marketplace"** and enter the repo: `paull78/claude-session-manager`
+3. Select the plugin to install and enable it
+4. Restart Claude Code (or run `/clear`)
 
 ### Option B: Manual install via settings.json
 
-**Step 1: Add the marketplace** — open `~/.claude/settings.json` and add:
+Add the marketplace and enable the plugin in `~/.claude/settings.json`:
 
 ```json
 {
   "extraKnownMarketplaces": {
-    "claude-session-manager": {
-      "source": {
-        "source": "github",
-        "repo": "paull78/claude-session-manager"
-      }
+    "session-manager": {
+      "source": { "source": "github", "repo": "paull78/claude-session-manager" }
     }
-  }
-}
-```
-
-> If you already have other entries under `extraKnownMarketplaces`, just add the `"claude-session-manager"` key alongside them.
-
-**Step 2: Enable the plugin** — in the same file, add:
-
-```json
-{
+  },
   "enabledPlugins": {
-    "claude-session-manager@paull78": true
+    "session-manager@paull78": true
   }
 }
 ```
 
-**Step 3: Restart Claude Code** — close and reopen (or run `/clear`) so the plugin hooks are loaded.
+Then restart Claude Code (or run `/clear`) so the hooks load.
 
-## Getting Started
+## The loop
 
-Run the setup wizard in any Claude Code session:
-
-```
-/claude-session-manager:setup
-```
-
-This walks you through:
-1. Scanning your filesystem for git repositories
-2. Choosing which repos to track
-3. Auto-detecting repo copies (e.g., `my-app`, `my-app-2`, `my-app-3`) and grouping them
-4. Choosing your resume mode (`ask`, `auto`, or `manual`)
-5. Creating the configuration at `~/.claude/session-manager/config.json`
-
-Once setup is complete, the plugin works silently in the background. Every Claude Code session in a tracked repo is automatically recorded.
-
-## Core Concepts
-
-### Sessions
-
-A **session** is a single Claude Code conversation in a tracked repo. The plugin records sessions automatically — you don't need to do anything.
-
-Each session captures:
-- Which repo and branch you're on
-- Start and end timestamps
-- Commits made during the session
-- A summary extracted from Claude's conversation
-- Key decisions and plan file references
-
-When you open Claude Code on a branch where you've worked before, the plugin shows a summary of prior work and asks if you want to resume. You control this behavior with the `resumeMode` setting:
-- `"ask"` (default) — shows a summary, asks before loading full context
-- `"auto"` — loads the full resume briefing immediately
-- `"manual"` — no auto-resume; run `/claude-session-manager:resume` when you want it
-
-The plugin also detects mid-session branch switches — if you `git checkout` to a different branch, the current session is closed and a new one starts automatically.
-
-### Projects
-
-A **project** groups related sessions into a tracked unit of work — like a feature, a refactor, or a migration that spans multiple sessions. Projects are **fully manual**: you decide when to create one and when to close it.
-
-Not every session needs a project. Quick fixes, one-off tasks, and exploratory work are perfectly fine as standalone sessions. Projects are for work you want to preserve the history and extract learnings from.
-
-A project tracks:
-- Title and description
-- Which branches and repos it spans
-- All linked sessions
-- Plan files
-- Status (active, paused, completed)
-
-### Knowledge
-
-When you close a project, the plugin generates a **takeaway** — a structured post-mortem with:
-- **Summary** — what was built, scope, timespan
-- **Patterns & Conventions** — architecture and code patterns that emerged
-- **Lessons Learned** — what was harder than expected, what went wrong
-- **Reusable Snippets** — code patterns worth templating
-
-The takeaway is saved as a permanent record. You then choose, section by section, what goes into CLAUDE.md (project instructions), Claude's memory files, or stays in the takeaway only. Sections destined for CLAUDE.md or memory are **generalized** — specific names and paths are stripped in favor of transferable principles.
-
-All takeaways are indexed in a **knowledge base** that's searchable across repos. When you start new work, you can search for relevant lessons from past projects.
-
-## Workflow
-
-### 1. Start a Project
-
-When you begin work that will span multiple sessions:
+### 1. Track a PRD
 
 ```
-/claude-session-manager:start-project
+/session-manager:track            # author a new PRD from scratch
+/session-manager:track ./prd.md   # adopt an existing PRD markdown file
 ```
 
-Claude asks for a title (suggests one from the branch name), creates the project, and links the current session. If an active project already exists on the branch, it offers to attach instead.
+Authors a PRD and its task files using the bundled `authoring-a-prd` and `breaking-down-tasks` skills (adapted to emit a parser-stable format), writes them to the in-repo working copy (`.session-manager/<prd-slug>/`), and registers the PRD in the central store on this repo + branch.
 
-### 2. Work Across Sessions
-
-While you work, the plugin runs silently:
-- **Every response**: extracts the latest summary and plan references
-- **Branch switches**: detects `git checkout` and creates a new session automatically
-- **Session end**: generates a resume briefing with progress, decisions, and next steps
-
-When you return to the branch later, Claude shows what was happening and asks if you want to resume:
+### 2. Save a checkpoint
 
 ```
-Prior work detected on this branch:
-- Project: "Icon Resize" (active)
-- Last session: 3h ago (4 total sessions)
-- Last activity: "Implemented resize handle rendering"
-
-Want me to load the full context, or are you starting something new?
+/session-manager:save
 ```
 
-You can also add notes to the current session at any time:
+Ticks the task checkboxes you actually completed, distills the decisions made since the last save, writes a restore point (`checkpoint.md` + an append-only `session-log.md`), and mirrors everything to the durable central store. Reports e.g. *"Restore point saved — 7/12 tasks done, 3 decisions captured."*
+
+### 3. Resume
 
 ```
-/claude-session-manager:note "decided to use SVG transforms instead of CSS"
+/session-manager:resume
 ```
 
-Or generate a fresh resume briefing on demand:
+Rebuilds context from the latest checkpoint and classifies its validity — `fresh`, `stale`, or `drifted` (branch mismatch) — then presents a focused summary with a concrete next action.
+
+### 4. Close
 
 ```
-/claude-session-manager:resume
+/session-manager:close
 ```
 
-### 3. Close a Project
+Generates a **takeaway** (summary, patterns, lessons, reusable snippets), then routes each section — generalized to strip project-specific names — to your repo's `CLAUDE.md`, Claude's memory, both, or nowhere, with your approval. Indexes it in the searchable knowledge base and marks the PRD completed.
 
-When the work is done:
-
-```
-/claude-session-manager:close-project
-```
-
-This:
-1. Marks the project as completed
-2. Generates a takeaway from all linked sessions, git history, and plans
-3. Presents each section for review — you choose where it goes (CLAUDE.md, memory, both, or skip)
-4. Indexes the takeaway in the knowledge base for future search
-
-### 4. Search Past Knowledge
-
-When starting new work, search across all completed project takeaways:
+### Utilities
 
 ```
-/claude-session-manager:search-knowledge "pointer events drag"
+/session-manager:setup       # first-time configuration
+/session-manager:dashboard   # launch the web dashboard
 ```
 
-```
-Found 2 past projects that might be relevant:
+## Preservation hooks
 
-1. "Icon Resize" (my-app-2, Mar 2026)
-   Tags: resize, drag, SVG, pointer-events, controls
-   → Takeaway has patterns for coordinate transforms and drag-based E2E testing
-
-2. "Canvas Pan/Zoom" (my-app, Jan 2026)
-   Tags: pointer-events, gesture, transform, viewport
-   → Takeaway has lessons about pointer capture and event delegation
-
-Load their takeaways? [Yes / Pick specific ones / No]
-```
-
-## Dashboard
-
-### CLI
-
-```
-/claude-session-manager:dashboard
-```
-
-Shows a text table with all repos, branches, active projects, and recent sessions — grouped by repo copies.
-
-### Web
-
-```
-/claude-session-manager:dashboard --web
-```
-
-Or standalone:
-```bash
-npx claude-session-dashboard
-```
-
-A local web app (dark theme, zero dependencies, localhost only) with four tabs:
-
-| Tab | What it shows |
-|-----|--------------|
-| **Overview** | Stats cards (repos, projects, sessions) + recent activity |
-| **Projects** | All projects with status, session count, dates. Filter by status/repo. Click ✓ to view takeaways. |
-| **Sessions** | All sessions, classified as meaningful or noise. Bulk select and delete. |
-| **Knowledge** | Searchable index of all takeaways with tag filtering |
-
-Sessions are classified automatically:
-- **Meaningful** — has commits or lasted more than 2 minutes
-- **Noise** — short (< 2 min) with no commits
-
-## Commands Reference
-
-| Command | Description |
-|---------|-------------|
-| `setup` | First-time configuration wizard |
-| `start-project` | Create a project to track multi-session work |
-| `close-project` | Mark project complete, generate takeaway |
-| `resume` | Generate a full context briefing |
-| `note "text"` | Add a note to the current session |
-| `dashboard` | Cross-repo status overview (`--web` for graphical) |
-| `history` | View all past projects (`--active`, `--completed`, `--all`) |
-| `search-knowledge` | Search past takeaways for patterns and lessons |
-
-All commands are prefixed with `/claude-session-manager:`.
-
-## Configuration
-
-After running setup, the config lives at `~/.claude/session-manager/config.json`:
-
-```json
-{
-  "schemaVersion": 1,
-  "autoTrack": true,
-  "resumeMode": "ask",
-  "repos": {
-    "my-app": { "path": "/home/user/code/my-app", "group": "my-app" },
-    "my-app-2": { "path": "/home/user/code/my-app-2", "group": "my-app" },
-    "other-project": { "path": "/home/user/code/other-project" }
-  }
-}
-```
-
-- **autoTrack** — When `true`, any git repo you open Claude Code in gets automatically tracked for sessions.
-- **resumeMode** — Controls how prior session context is presented on startup (`ask`, `auto`, `manual`).
-- **repos** — Tracked repos. The `group` field links repo copies so the dashboard shows them together.
-
-## How It Works
-
-### Hooks
-
-Three Claude Code hooks run automatically:
+Two non-destructive lifecycle touches — neither blocks nor guesses:
 
 | Hook | When | What |
 |------|------|------|
-| **SessionStart** | Session opens (sync, ~50ms) | Records session, detects branch, injects resume context |
-| **Stop** | After each response (async) | Extracts summary, plan refs. Detects branch switches. |
-| **SessionEnd** | Session closes (async) | Full extraction, briefing generation, stale session cleanup |
+| **SessionStart** | session opens (sync, ~50ms) | Injects a one-line reminder: *"Tracking PRD "X" on `main`: 5/12 done. Run /session-manager:save…"* |
+| **SessionEnd** | session closes (async) | For every active PRD on this branch, archives the raw transcript and records the session — even if you never ran `save`. The lossless backstop. |
 
-SessionStart is a bash script for speed. Stop and SessionEnd are Node.js scripts that parse Claude's JSONL transcript.
-
-### Skills
-
-Four skills activate based on context:
-
-| Skill | When |
-|-------|------|
-| `resuming-a-session` | Prior sessions detected on current branch |
-| `tracking-a-project` | User explicitly asks to track work or runs `start-project` |
-| `generating-takeaways` | Project is marked complete |
-| `searching-past-knowledge` | Starting significant new work |
-
-### Agents
-
-- **briefing-writer** — Synthesizes resume briefings from session metadata, git state, and plan files.
-- **takeaway-writer** — Generates structured post-mortems from completed project history.
-
-### Data Storage
-
-All plugin data lives at `~/.claude/session-manager/`:
+## Dashboard
 
 ```
-config.json                       # Tracked repos, groups, preferences
-knowledge-index.json              # Cross-repo takeaway index
-repos/
-  {slug}/
-    sessions/{id}.json            # Per-session snapshot
-    projects/{slug}.json          # Project tracking
-    projects/{slug}.takeaway.md   # Post-mortem
-    briefings/latest.md           # Resume briefing
+/session-manager:dashboard
 ```
 
-The plugin reads Claude Code's data (transcripts, plans, tasks) but never modifies it.
+or standalone:
+
+```bash
+npx session-manager-dashboard
+# or: node plugin/scripts/open-dashboard.js
+```
+
+A local, zero-dependency, dark-theme web app (localhost only). The **PRDs** tab lists every tracked PRD with its roll-up progress; expanding a PRD shows **each branch's checklist with completed steps marked**, the captured decisions, and the PRD document. (Overview / Sessions / Knowledge tabs remain for legacy session data and the takeaway index.)
+
+Expanding a PRD shows the same plan advancing differently on each parallel copy — here `feature/sso` is 1/4 while `main` is 3/4 — with completed steps struck through, the decisions captured along the way, and the PRD document:
+
+![Expanded PRD detail — per-branch checklists with completed steps marked, decisions, and the PRD document](docs/images/dashboard-prd-detail.png)
+
+## Storage
+
+Tracked state is plain markdown, written only through the CLI core.
+
+**In-repo working copy** (gitignored — where you tick boxes):
+
+```
+<repo>/.session-manager/<prd-slug>/
+  prd.md                 # the PRD document
+  task-NN-*.md           # task files: ## Acceptance Criteria + ## Steps checkboxes
+  checkpoint.md          # latest state (frontmatter + tagged sections)
+  session-log.md         # append-only per-session history
+```
+
+**Central durable store** (survives repo-copy deletion, aggregates across copies):
+
+```
+~/.claude/session-manager/
+  config.json                                  # repos, groups, resume mode
+  knowledge-index.json                         # searchable takeaway index
+  repos/<repoSlug>/prds/<prdId>/
+    prd/v{n}.md                                # versioned PRD snapshots
+    branches/<branch>/{task-NN-*.md, checkpoint.md, session-log.md}
+    transcripts/<sessionId>.jsonl              # lossless backstop archive
+    meta.json                                  # status, per-branch task counts, sessions
+```
+
+`meta.json` is the system of record for cross-branch progress and is **rebuildable** from the store (`sm.js rebuild`) if it is ever lost. The `repoSlug` is derived from the git remote, so parallel copies of the same repo resolve to one tracked unit.
+
+## Reliability
+
+This is where *"solid, doesn't lose pieces"* is enforced:
+
+- **The CLI is the sole writer** of structured files → the format cannot drift.
+- **Atomic writes** (temp + rename) on every structured write.
+- **Append-only** session logs; `meta.json` is derived and rebuildable.
+- **Lossless backstop** — the raw transcript is archived regardless of explicit saves.
+- **A fixture-backed test suite** for the parser/CLI core (`cd plugin && npm test`).
 
 ## Compatibility
 
-- Works alongside other Claude Code plugins
-- No hook conflicts — uses SessionStart/Stop/SessionEnd only
-- No external dependencies beyond Node.js built-ins
+- Pure Node.js built-ins + POSIX bash — no external dependencies.
+- Uses only the SessionStart and SessionEnd hooks; no conflicts with other plugins.
+- The plugin reads Claude Code's transcripts but never modifies them.
 
 ## License
 
